@@ -1,7 +1,9 @@
 #include <benchmark/benchmark.h>
 
-#include "Parsing/ParseTrigger.hpp"
-#include "Utility/SPSCQueue.h"
+#include <fasttpx3/Parsing/ParseTrigger.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+
+using namespace fasttpx3;
 
 static void BM_parse_trigger(benchmark::State& state) {
     constexpr uint64_t trigger_word = 0x6000000000000000;

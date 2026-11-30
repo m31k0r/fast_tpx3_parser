@@ -1,7 +1,9 @@
 #include <benchmark/benchmark.h>
 
-#include "Operations/Sink.hpp"
-#include "Utility/SPSCQueue.h"
+#include <fasttpx3/Operations/Sink.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+
+using namespace fasttpx3;
 
 static void BM_sink_thread(benchmark::State& state) {
     Batch_Pool<HitBatch> pool(8);

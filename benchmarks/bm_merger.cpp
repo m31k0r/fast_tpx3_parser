@@ -4,11 +4,13 @@
 #include <thread>
 #include <utility>
 
-#include "Operations/MergeSPSC.hpp"
-#include "Operations/Merging_Buffer.hpp"
-#include "QueueUtility/Extractor.hpp"
-#include "Utility/SPSCQueue.h"
-#include "Utility/helper.hpp"
+#include <fasttpx3/Operations/MergeSPSC.hpp>
+#include <fasttpx3/Operations/Merging_Buffer.hpp>
+#include <fasttpx3/QueueUtility/Extractor.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+#include <fasttpx3/Utility/helper.hpp>
+
+using namespace fasttpx3;
 
 namespace {
     using HitQueue = rigtorp::SPSCQueue<QueueMessage<HitBatchPtr> >;

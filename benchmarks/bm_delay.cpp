@@ -2,8 +2,10 @@
 
 #include <limits>
 
-#include "Operations/Delay.hpp"
-#include "Utility/SPSCQueue.h"
+#include <fasttpx3/Operations/Delay.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+
+using namespace fasttpx3;
 
 namespace {
 
