@@ -5,7 +5,7 @@
 The repository contains the building blocks of a TPX3 parser and a concurrent
 processing pipeline. CMake currently builds a library, unit tests, and
 benchmarks; it does not define a user-facing parser executable. The
-`src/main.cpp` file is not part of a CMake target, and portions of the proposed
+`app/main.cpp` file is not part of a CMake target, and portions of the proposed
 consumer pipeline are not implemented as buildable components. Treat the
 pipeline below as a description of available components, not a promise of a
 complete end-to-end application.
@@ -61,7 +61,7 @@ each enqueue.
 `BatchHandle` owns the pool, four hit queues, one trigger queue, and the
 currently accumulating batches. When a batch fills, it is submitted to its
 queue and replaced with a batch from the pool. Queue capacity and pool size are
-defined in `src/Constants.hpp`.
+defined in `include/fasttpx3/Constants.hpp`.
 
 Pipeline queues carry a `QueueMessage`, a variant of a batch pointer and the
 `EndOfStream`, `NewFile`, and `Flush` control messages. Extractors expose the
@@ -112,13 +112,13 @@ observed), then flushes and sends EOF to the sink.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/Parser.*` | File traversal and dispatch of encoded words |
-| `src/Memory_Map.*` | Memory-mapped input |
-| `src/tpx3_helper.*` | TPX3 header, hit, trigger, and frame helpers |
-| `../src/Batch/Batch.hpp`, `../src/Batch/Batch_Pool.hpp` | Fixed-size batches and batch reuse |
-| `../src/Operations/Sorter.hpp`, `src/Sorting_Buffer.hpp`, `src/Compare.hpp` | Bounded-window ordering |
-| `../src/Operations/Merging_Buffer.hpp` | Sequence-based batch selection and boundary ordering |
-| `src/Sink.*`, `../src/QueueUtility/QueueConcepts.hpp` | Queue draining and queue interface concepts |
-| `src/Rotation.*` | Coordinate orientation transforms |
+| `include/fasttpx3/Parser.hpp` | File traversal and dispatch of encoded words |
+| `app/Memory_Map.*` | Memory-mapped input |
+| `fasttpx3/Parsing/tpx3_helper.*` | TPX3 header, hit, trigger, and frame helpers |
+| `include/fasttpx3/Batch/Batch.hpp`, `include/fasttpx3/Batch/Batch_Pool.hpp` | Fixed-size batches and batch reuse |
+| `include/fasttpx3/Operations/Sorter.hpp`, `src/Sorting_Buffer.hpp`, `src/Compare.hpp` | Bounded-window ordering |
+| `include/fasttpx3/Operations/Merging_Buffer.hpp` | Sequence-based batch selection and boundary ordering |
+| `src/Sink.*`, `include/fasttpx3/QueueUtility/QueueConcepts.hpp` | Queue draining and queue interface concepts |
+| `app/Rotation.*` | Coordinate orientation transforms |
 | `tests/` | Unit tests for batch-pool, sorting/merging, and rotation components |
 | `benchmarks/` | Google Benchmark cases for parser stages and pipeline operations |

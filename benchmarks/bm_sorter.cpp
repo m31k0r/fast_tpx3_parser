@@ -3,9 +3,11 @@
 #include <array>
 #include <utility>
 
-#include "Operations/Sorter.hpp"
-#include "Utility/SPSCQueue.h"
-#include "Utility/helper.hpp"
+#include <fasttpx3/Operations/Sorter.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+#include <fasttpx3/Utility/helper.hpp>
+
+using namespace fasttpx3;
 
 namespace {
 

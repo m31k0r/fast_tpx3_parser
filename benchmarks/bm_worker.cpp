@@ -1,8 +1,10 @@
 #include <benchmark/benchmark.h>
 
-#include "Operations/Worker.hpp"
-#include "Parsing/ParseTrigger.hpp"
-#include "Utility/SPSCQueue.h"
+#include <fasttpx3/Operations/Worker.hpp>
+#include <fasttpx3/Parsing/ParseTrigger.hpp>
+#include <fasttpx3/Utility/SPSCQueue.h>
+
+using namespace fasttpx3;
 
 namespace {
 

@@ -36,21 +36,23 @@ The CMake project builds the `mylib` library, the `unit_tests` test executable,
 and the `benchmarks` executable. There is currently no configured application
 or CLI target.
 
-## Library header
+## Library
 
-Consumers can include the public umbrella header and use parser-facing types
-from the `FastTPX3` namespace:
+All library code lives in the `fasttpx3` namespace and is installed under the
+`fasttpx3/` include prefix. Link against the `fasttpx3::fasttpx3` CMake target
+and include the umbrella header (or individual headers):
 
 ```cpp
-#include <FastTPX3/header.hpp>
+#include <fasttpx3/fasttpx3.hpp>
+#include <fasttpx3/Operations/Sorter.hpp>
+
+fasttpx3::Parser<...> parser;
 ```
 
-The header exposes `FastTPX3::Parser`, `Batch_Pool`, `Hit`, `HitBatch`,
-`TriggerBatch`, and the corresponding batch-pointer aliases. `Parser` accepts
-the consumer's camera type as its third template parameter.
-
-When using the CMake target, its public include directories make this header
-available to linked consumers.
+`fasttpx3::Parser` accepts the consumer's camera type as its third template
+parameter. Layout: `include/fasttpx3` (public headers), `src` (library
+sources), `tests` (unit tests), `app` (the `main` executable with its Camera,
+Rotation and Memory_Map helpers, outside the library).
 
 ## Benchmarks
 

@@ -2,7 +2,9 @@
 #include <cstdint>
 #include <vector>
 #include "benchmark/benchmark.h"
-#include "Utility/clock_correction.hpp"
+#include <fasttpx3/Utility/clock_correction.hpp>
+
+using namespace fasttpx3;
 
 
 constexpr uint64_t ROLL_OVER_TIME = 1000000;

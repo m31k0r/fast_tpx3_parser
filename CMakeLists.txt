@@ -20,22 +20,24 @@ find_package(libassert REQUIRED)
 # Library
 # ---------------------------------------------------------------------------
 
-add_library(fastTPX3 STATIC
-        src/lib/Parsing/tpx3_helper.cpp
-        src/lib/Utility/AdaptivBackoff.cpp
-        src/lib/Batch/Batch.cpp
+add_library(fasttpx3 STATIC
+        src/Parsing/tpx3_helper.cpp
+        src/Utility/AdaptivBackoff.cpp
+        src/Batch/Batch.cpp
 )
 
-target_include_directories(fastTPX3
+add_library(fasttpx3::fasttpx3 ALIAS fasttpx3)
+
+target_include_directories(fasttpx3
         PUBLIC
-        ${PROJECT_SOURCE_DIR}/include
-        ${PROJECT_SOURCE_DIR}/src/lib
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
 )
 
-set_property(TARGET fastTPX3 PROPERTY COMPILE_WARNING_AS_ERROR ON)
+set_property(TARGET fasttpx3 PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
-target_compile_features(fastTPX3 PUBLIC cxx_std_20)
-target_compile_options(fastTPX3 PRIVATE -mcx16
+target_compile_features(fasttpx3 PUBLIC cxx_std_20)
+target_compile_options(fasttpx3 PRIVATE -mcx16
         -march=native
         -Wno-interference-size
         -Wno-deprecated-declarations
@@ -46,7 +48,7 @@ target_compile_options(fastTPX3 PRIVATE -mcx16
 # add_compile_options(-fsanitize=address)
 # add_link_options(-fsanitize=address)
 
-target_link_libraries(fastTPX3
+target_link_libraries(fasttpx3
         PUBLIC
         atomic
         libassert::assert
@@ -63,37 +65,37 @@ if(ENABLE_TESTS)
   find_package(Catch2 3 REQUIRED)
 
   add_executable(unit_tests
-        src/lib/Batch/Batch_Pool_test.cpp
-        src/lib/QueueUtility/Extractor_test.cpp
-        src/lib/QueueUtility/Injector_test.cpp
-        src/lib/QueueUtility/Sequencer_test.cpp
-        src/lib/Batch/Batch_test.cpp
-        src/lib/Operations/Sink_test.cpp
-          src/lib/Parsing/ParseHeader_test.cpp
-        src/lib/Parsing/ParseHits_test.cpp
-        src/lib/Parsing/ParseTrigger_test.cpp
-        src/lib/Parsing/tpx3_helper_test.cpp
-        src/lib/QueueUtility/Iterator_test.cpp
-        src/lib/Utility/AdaptivBackoff_test.cpp
-          src/Memory_Map_test.cpp
-        src/lib/Utility/bits_test.cpp
-        src/lib/Utility/helper_test.cpp
-        src/lib/Utility/optional_test.cpp
-        src/lib/Utility/clock_correction_test.cpp
-        src/lib/Operations/Sorter_test.cpp
-        src/lib/Operations/Worker_test.cpp
-        src/lib/Operations/Pipeline_test.cpp
-        src/lib/Parser_test.cpp
+        tests/Batch/Batch_Pool_test.cpp
+        tests/QueueUtility/Extractor_test.cpp
+        tests/QueueUtility/Injector_test.cpp
+        tests/QueueUtility/Sequencer_test.cpp
+        tests/Batch/Batch_test.cpp
+        tests/Operations/Sink_test.cpp
+          tests/Parsing/ParseHeader_test.cpp
+        tests/Parsing/ParseHits_test.cpp
+        tests/Parsing/ParseTrigger_test.cpp
+        tests/Parsing/tpx3_helper_test.cpp
+        tests/QueueUtility/Iterator_test.cpp
+        tests/Utility/AdaptivBackoff_test.cpp
+          tests/Memory_Map_test.cpp
+        tests/Utility/bits_test.cpp
+        tests/Utility/helper_test.cpp
+        tests/Utility/optional_test.cpp
+        tests/Utility/clock_correction_test.cpp
+        tests/Operations/Sorter_test.cpp
+        tests/Operations/Worker_test.cpp
+        tests/Operations/Pipeline_test.cpp
+        tests/Parser_test.cpp
 
-          src/Camera_test.cpp
-          src/Rotation_test.cpp
-          src/Rotation.cpp
-          src/Memory_Map.cpp
+          tests/Camera_test.cpp
+          tests/Rotation_test.cpp
+          app/Rotation.cpp
+          app/Memory_Map.cpp
   )
-  target_include_directories(unit_tests PRIVATE src)
+  target_include_directories(unit_tests PRIVATE app)
   target_link_libraries(unit_tests
         PRIVATE
-        fastTPX3
+        fasttpx3
         Catch2::Catch2WithMain
 )
 
@@ -125,14 +127,15 @@ if(ENABLE_BENCHMARKS)
 
   target_link_libraries(benchmarks
         PRIVATE
-        fastTPX3
+        fasttpx3
         benchmark::benchmark
 )
 endif()
 
-add_executable(main src/main.cpp src/Rotation.cpp         src/Memory_Map.cpp)
+add_executable(main app/main.cpp app/Rotation.cpp         app/Memory_Map.cpp)
 
+target_include_directories(main PRIVATE app)
 target_link_libraries(main
         PRIVATE
-        fastTPX3
+        fasttpx3
 )
