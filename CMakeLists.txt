@@ -29,9 +29,6 @@ add_library(fastTPX3 STATIC
 target_include_directories(fastTPX3
         PUBLIC
         ${PROJECT_SOURCE_DIR}/include
-)
-target_include_directories(fastTPX3
-        PUBLIC
         ${PROJECT_SOURCE_DIR}/src/lib
 )
 

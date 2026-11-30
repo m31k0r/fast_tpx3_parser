@@ -36,6 +36,22 @@ The CMake project builds the `mylib` library, the `unit_tests` test executable,
 and the `benchmarks` executable. There is currently no configured application
 or CLI target.
 
+## Library header
+
+Consumers can include the public umbrella header and use parser-facing types
+from the `FastTPX3` namespace:
+
+```cpp
+#include <FastTPX3/header.hpp>
+```
+
+The header exposes `FastTPX3::Parser`, `Batch_Pool`, `Hit`, `HitBatch`,
+`TriggerBatch`, and the corresponding batch-pointer aliases. `Parser` accepts
+the consumer's camera type as its third template parameter.
+
+When using the CMake target, its public include directories make this header
+available to linked consumers.
+
 ## Benchmarks
 
 Benchmarks use generated in-memory workloads; no TPX3 data file is required.
