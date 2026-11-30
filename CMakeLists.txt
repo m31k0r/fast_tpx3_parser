@@ -1,11 +1,11 @@
-cmake_minimum_required(VERSION 3.31)
+cmake_minimum_required(VERSION 3.25)
 
 project(MyProject
         VERSION 1.0.0
         LANGUAGES CXX
 )
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -37,14 +37,13 @@ target_include_directories(fastTPX3
 
 set_property(TARGET fastTPX3 PROPERTY COMPILE_WARNING_AS_ERROR ON)
 
-target_compile_features(fastTPX3 PUBLIC cxx_std_26)
-target_compile_options(fastTPX3 PUBLIC -mcx16
+target_compile_features(fastTPX3 PUBLIC cxx_std_20)
+target_compile_options(fastTPX3 PRIVATE -mcx16
         -march=native
         -Wno-interference-size
         -Wno-deprecated-declarations
         -Wall
         -Wpedantic
-        -Werror
 )
 
 # add_compile_options(-fsanitize=address)
