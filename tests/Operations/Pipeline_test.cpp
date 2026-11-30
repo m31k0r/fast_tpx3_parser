@@ -5,7 +5,7 @@
 #include <thread>
 #include <variant>
 
-#include "../../Camera.hpp"
+#include "Camera.hpp"
 #include <fasttpx3/Operations/Delay.hpp>
 #include <fasttpx3/Operations/MergeSPSC.hpp>
 #include <fasttpx3/Operations/Merging_Buffer.hpp>
@@ -321,6 +321,7 @@ TEST_CASE("Delay flushes hits after trigger EOF and then emits EOF", "[EOF]") {
             camera_.delay_trigger_type);
         auto* message = wait_front(output);
         REQUIRE(message);
+        REQUIRE(std::holds_alternative<HitBatchPtr>(*message));
         auto& batch = std::get<HitBatchPtr>(*message);
         REQUIRE(batch->size == 2);
         REQUIRE(batch->toa[0] == 100);
@@ -351,6 +352,7 @@ TEST_CASE("Delay processes hits without triggers", "[EOF]") {
         camera_.delay_trigger_type);
     auto* message = wait_front(output);
     REQUIRE(message);
+    REQUIRE(std::holds_alternative<HitBatchPtr>(*message));
     REQUIRE(std::get<HitBatchPtr>(*message)->delay[0] == 0);
     output.pop();
     message = wait_front(output);
@@ -393,14 +395,17 @@ TEST_CASE("New-file boundaries travel through hit merge and delay",
             camera.delay_trigger_type);
         auto* message = wait_front(output);
         REQUIRE(message);
+        REQUIRE(std::holds_alternative<HitBatchPtr>(*message));
         REQUIRE(std::get<HitBatchPtr>(*message)->toa[0] == 10);
         output.pop();
         message = wait_front(output);
         REQUIRE(message);
+        REQUIRE(std::holds_alternative<NewFile>(*message));
         REQUIRE(std::get<NewFile>(*message).filename == "next.tpx3");
         output.pop();
         message = wait_front(output);
         REQUIRE(message);
+        REQUIRE(std::holds_alternative<HitBatchPtr>(*message));
         REQUIRE(std::get<HitBatchPtr>(*message)->toa[0] == 20);
         output.pop();
         message = wait_front(output);
@@ -505,6 +510,7 @@ TEST_CASE("EOF travels through the complete pipeline", "[EOF]") {
         camera.delay_trigger_type);
     auto* message = wait_front(output);
     REQUIRE(message);
+    REQUIRE(std::holds_alternative<HitBatchPtr>(*message));
     auto& batch = std::get<HitBatchPtr>(*message);
     REQUIRE(batch->size == 2);
     REQUIRE(batch->toa[0] <= batch->toa[1]);

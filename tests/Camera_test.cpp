@@ -2,7 +2,6 @@
 
 #include "Camera.hpp"
 
-using namespace fasttpx3;
 
 TEST_CASE("Camera transforms chip coordinates into camera coordinates") {
     Camera camera;

@@ -8,7 +8,6 @@
 
 #include "Memory_Map.hpp"
 
-using namespace fasttpx3;
 
 namespace {
 auto temporary_path(const char* prefix) {

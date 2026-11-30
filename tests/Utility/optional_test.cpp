@@ -2,8 +2,6 @@
 
 #include <fasttpx3/Utility/optional.hpp>
 
-using namespace fasttpx3;
-
 TEST_CASE("Tombstone optional supports value operations") {
     stdx::optional<int> value;
     REQUIRE_FALSE(value.has_value());

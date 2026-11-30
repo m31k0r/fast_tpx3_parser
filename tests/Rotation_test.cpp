@@ -5,7 +5,6 @@
 #include <stdexcept>
 #include "gtest/gtest.h"
 
-using namespace fasttpx3;
 
 namespace {
 TEST_CASE("Rotation from string") {

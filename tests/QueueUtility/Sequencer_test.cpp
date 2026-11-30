@@ -7,7 +7,6 @@
 
 using namespace fasttpx3;
 
-struct U64Batch;
 using SPSC = rigtorp::SPSCQueue<U64BatchPtr>;
 
 TEST_CASE("Sequencer", "[Sequencer]") {

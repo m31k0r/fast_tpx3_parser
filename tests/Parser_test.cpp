@@ -3,7 +3,7 @@
 #include <chrono>
 #include <thread>
 #include <variant>
-#include "../Camera.hpp"
+#include "../app/Camera.hpp"
 #include <fasttpx3/Parser.hpp>
 
 using namespace fasttpx3;
