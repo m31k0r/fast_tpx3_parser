@@ -101,8 +101,9 @@ int main(int argc, char* argv[]) {
     const auto file_size_gb =
         std::distance(mmap.begin(), mmap.end()) * sizeof(uint64_t) * 1e-9;
     HitSPSC outqueue(10);
+    TriggerSPSC trigger_outqueue(10);
     Camera camera;
-    Parser<1, HitSPSC, Camera> parser(outqueue, camera);
+    Parser<1, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
     Exporter<HitSPSC, HitBatchPtr> exporter;
     //Sink<HitSPSC, HitBatchPtr> exporter;
     exporter.start(outqueue);

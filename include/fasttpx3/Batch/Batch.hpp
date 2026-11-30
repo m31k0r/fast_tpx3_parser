@@ -9,6 +9,7 @@
 #include <fasttpx3/Constants.hpp>
 #include <fasttpx3/Parsing/tpx3_helper.hpp>
 
+
 namespace fasttpx3 {
 
 
@@ -76,6 +77,20 @@ struct Hit {
           cluster_tot(cluster_tot),
           cluster_size(cluster_size) {}
 };
+class TriggerIterator;
+
+    struct Trigger {
+        uint64_t toa;
+        uint16_t type;
+        uint32_t delay;
+        uint32_t trigger_diff;
+
+        Trigger(TriggerIterator iter);
+        friend std::ostream &operator<<(std::ostream &os, const Trigger &t) {
+            return os << t.toa << ',' << t.type << ',' << t.delay << ',' << t.trigger_diff;
+        }
+        Trigger(uint64_t toa, uint16_t type, uint32_t delay=0, uint32_t trigger_diff=0):toa(toa),type(type),delay(delay),trigger_diff(trigger_diff) {}
+    };
 
 
 struct alignas(std::hardware_destructive_interference_size) HitBatch {

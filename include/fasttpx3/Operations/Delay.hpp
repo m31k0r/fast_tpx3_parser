@@ -13,13 +13,14 @@
 namespace fasttpx3 {
 
 
-template<typename HitQueue, typename TriggerQueue, typename OutQueue>
+template<typename HitQueue, typename TriggerQueue, typename HitOutQueue ,typename TriggerOutQueue>
 class Delay {
     enum class Step { Continue, Finished, Stopped };
 
     Extractor<HitQueue, HitBatchPtr> hit_extractor;
     Extractor<TriggerQueue, TriggerBatchPtr> trigger_extractor;
-    Injector<OutQueue, HitBatchPtr, Batch_Pool<HitBatch>, Hit> inj;
+    Injector<HitOutQueue, HitBatchPtr, Batch_Pool<HitBatch>, Hit> hit_inj;
+    Injector<TriggerOutQueue, TriggerBatchPtr, Batch_Pool<TriggerBatch>, Trigger> trigger_inj;
 
     uint16_t diff_trigger_type;
     uint16_t delay_trigger_type;
@@ -27,6 +28,9 @@ class Delay {
     uint64_t last_delay_time = 0;
     uint64_t diff_time = 0;
     std::jthread m_thread;
+
+    Batch_Pool<QueueMessage<TriggerBatch>> trigger_pool_;
+    Batch_Pool<QueueMessage<HitBatch>> hit_pool_;
 
     bool at_boundary(const auto &extractor) const {
         return extractor.boundary() != QueueBoundary::None;
@@ -37,11 +41,11 @@ class Delay {
         DEBUG_ASSERT(boundary == trigger_extractor.boundary(),
                "Mismatched hit and trigger stream boundaries");
         if (boundary == QueueBoundary::EndOfStream) {
-            inj.finish(stop);
+            hit_inj.finish(stop);
             return Step::Finished;
         }
         if (boundary == QueueBoundary::Flush) {
-            if (not inj.flush(stop)) return Step::Stopped;
+            if (not hit_inj.flush(stop)) return Step::Stopped;
             hit_extractor.consume_boundary();
             trigger_extractor.consume_boundary();
         }
@@ -49,7 +53,7 @@ class Delay {
             DEBUG_ASSERT(hit_extractor.file_message().filename ==
                    trigger_extractor.file_message().filename,
                    "Mismatched hit and trigger files");
-            inj.new_file(hit_extractor.file_message().filename, stop);
+            hit_inj.new_file(hit_extractor.file_message().filename, stop);
             hit_extractor.consume_boundary();
             trigger_extractor.consume_boundary();
             last_delay_time = 0;
@@ -77,7 +81,7 @@ class Delay {
         hit.trigger_diff(diff_time);
         if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
         hit.delay(last_delay_time == 0 ? 0 : last_delay_time - hit.toa());
-        while (not inj.try_push(hit)) {
+        while (not hit_inj.try_push(hit)) {
             if (stop.stop_requested()) return Step::Stopped;
         }
         hit_extractor.pop();
@@ -132,13 +136,13 @@ class Delay {
     }
 
 public:
-    Delay(HitQueue &hit, TriggerQueue &trigger, OutQueue &out,
-          Batch_Pool<HitBatch> &pool, uint16_t diff_trigger_type, uint16_t delay_trigger_type)
+    Delay(HitQueue &hit, TriggerQueue &trigger, HitOutQueue &hit_out,TriggerOutQueue &trigger_out, uint16_t diff_trigger_type, uint16_t delay_trigger_type)
         : hit_extractor(hit),
           trigger_extractor(trigger),
-          inj(out, pool),
+          hit_inj(hit_out, hit_pool_),
+          trigger_inj(trigger_out, trigger_pool_),
           diff_trigger_type(diff_trigger_type),
-          delay_trigger_type(delay_trigger_type) {
+          delay_trigger_type(delay_trigger_type), trigger_pool_(BATCH_POOL_SIZE), hit_pool_(BATCH_POOL_SIZE) {
         m_thread = std::jthread([this](std::stop_token stop) { run(stop); });
     }
 };

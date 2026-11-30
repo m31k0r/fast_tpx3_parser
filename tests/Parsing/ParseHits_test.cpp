@@ -23,10 +23,8 @@ TEST_CASE("Hit parser fills batches and preserves decoded values") {
     Camera camera;
     ParseHit parser(pool, camera, 0);
     const auto raw = make_hit_word(make_pixel_address(2, 6, 3));
-    const auto decoded = tpx3_helper::Hit(raw);
     auto pre_parsed = parser.parse(raw);
     REQUIRE(pre_parsed.data == raw);
-    REQUIRE(pre_parsed.toa == decoded.get_toa());
 
     auto input = raw_pool.acquire_batch_blocking();
     input->push_back(raw);

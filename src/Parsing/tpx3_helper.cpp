@@ -68,31 +68,7 @@ std::optional<Header> parse_header(const byte_t *t_data_ptr) {
     /* printf("header end_content: %16x\n", *header.end); */
     return {header};
 }
-Hit::Hit(const uint64_t t_data) {
-    // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-    auto pix_addr = get_bits(t_data, 44, 59);
-    auto toa = get_bits(t_data, 30, 43);
-    auto tot = get_bits(t_data, 20, 29);
-    auto f_toa = get_bits(t_data, 16, 19);
-    auto spidr = get_bits(t_data, 0, 15);
 
-    auto count = ((((static_cast<uint64_t>(spidr) << 14) + toa) << 4) - f_toa);
-    constexpr uint64_t clock_factor = 1562;
-    this->toa = (count * clock_factor) + (count / 2);
-    this->tot = tot;
-    this->tot_cluster = tot;
-
-    auto dcol = (pix_addr & 0x0FE00) >> 8;
-    // superpixel * 4
-    auto spix = (pix_addr & 0x001F8) >> 1;  // (16+28+3-2)
-    // pixel
-    auto pix = pix_addr & 0x00007;
-    auto x = (dcol + (pix / 4));
-    auto y = (spix + (pix & 0x3));
-    this->x = x;
-    this->y = y;
-    // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-}
 
 std::string trigger_type_to_string(uint8_t t_type) {
     switch (t_type) {

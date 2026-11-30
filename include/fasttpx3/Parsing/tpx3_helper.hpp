@@ -44,22 +44,6 @@ struct Header {
     const byte_t *end;
     uint8_t chip_nr;
 };
-struct Hit {
-    uint64_t toa{};
-    uint64_t delay = 0;
-    uint32_t tot{};
-    uint32_t tot_cluster{};
-    uint16_t x{};
-    uint16_t y{};
-    uint8_t size = 1;
-
-    Hit() = default;
-    Hit(uint64_t t_data);
-    [[nodiscard]] uint64_t get_toa() const { return toa; }
-    [[nodiscard]] uint64_t get_delay() const { return delay; }
-    void set_delay(uint64_t t_delay) { delay = t_delay; }
-    void set_toa(uint64_t t_toa) { toa = t_toa; }
-};
 
 bool check_health(const byte_t *t_data);
 std::optional<Header> parse_header(const byte_t *t_data_ptr);

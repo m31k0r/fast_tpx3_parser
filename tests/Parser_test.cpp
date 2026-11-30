@@ -9,18 +9,19 @@
 using namespace fasttpx3;
 
 namespace {
+    template<typename T>
 class TestOutput {
-    HitSPSC queue{8};
+    rigtorp::SPSCQueue<QueueMessage<T>> queue{8};
 
    public:
-    bool try_push(QueueMessage<HitBatchPtr> message) {
+    bool try_push(QueueMessage<T> message) {
         return queue.try_push(std::move(message));
     }
-    QueueMessage<HitBatchPtr>* front() { return queue.front(); }
+    QueueMessage<T>* front() { return queue.front(); }
     void pop() { queue.pop(); }
 };
 
-auto wait_front(TestOutput& output) {
+auto wait_front(TestOutput<HitBatch>& output) {
     const auto deadline = std::chrono::steady_clock::now() +
                           std::chrono::seconds(5);
     auto* message = output.front();
@@ -33,9 +34,10 @@ auto wait_front(TestOutput& output) {
 }  // namespace
 
 TEST_CASE("Parser uses the supplied output and camera trigger types") {
-    TestOutput output;
+    TestOutput<HitBatch> output;
+    TestOutput<TriggerBatch> trigger;
     Camera camera;
-    Parser<2, TestOutput, Camera> parser(output, camera);
+    Parser<2, TestOutput<HitBatch>, TestOutput<TriggerBatch>, Camera> parser(output,trigger, camera);
     const auto trigger = [](uint64_t type, uint64_t time) {
         return (TRIGGER_NIBBLE << 60) | (type << 56) | (time << 9) |
                (uint64_t{1} << 5);

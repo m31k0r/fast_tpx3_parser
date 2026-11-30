@@ -115,7 +115,7 @@ public:
     BatchHandle &operator=(const BatchHandle &) = delete;
 };
 
-template<size_t Trigger_Parse_Threads, typename OUT_QUEUE, typename Camera>
+template<size_t Trigger_Parse_Threads, typename Hit_Out_Queue, typename Trigger_Out_Queue, typename Camera>
 class Parser {
     BatchHandle<Trigger_Parse_Threads> m_batch_handle;
     std::array<ParseTrigger, Trigger_Parse_Threads> m_parser =
@@ -140,7 +140,7 @@ class Parser {
 
     using TriggerMerger =
     SPSCs2SPSC<TriggerSPSC, Trigger_Parse_Threads, TriggerBatchPtr>;
-    TriggerMerger trigger_out_queue{m_batch_handle.parsed_triggers};
+    TriggerMerger sorted_trigger{m_batch_handle.parsed_triggers};
 
     // Hits
     using Sort_t = Sort<U64SPSC, HitSPSC, Camera>;
@@ -156,11 +156,10 @@ class Parser {
     };
     //Sink<TriggerMerger, TriggerBatchPtr> sink;
     //Sink<Merger, HitBatchPtr> sink_hit;
-    Delay<Merger, TriggerMerger, OUT_QUEUE> delay;
-    OUT_QUEUE &out_queue;
+    Delay<Merger, TriggerMerger, Hit_Out_Queue, Trigger_Out_Queue> delay;
 
 public:
-    Parser(OUT_QUEUE &out_queue, Camera &camera) : header(m_batch_handle.pusher),
+    Parser(Hit_Out_Queue &hit_out_queue, Trigger_Out_Queue &trigger_out_queue, Camera &camera) : header(m_batch_handle.pusher),
                                                    sort_hits(make_array_l<Sort_t>(
                                                        std::make_index_sequence<4>{}, [this, &camera](int i) {
                                                            return Sort_t(
@@ -169,10 +168,9 @@ public:
                                                                m_batch_handle.Hitbatch_pool, camera,
                                                                static_cast<uint8_t>(i));
                                                        })),
-                                                   delay(merger, trigger_out_queue, out_queue,
-                                                         m_batch_handle.Hitbatch_pool, camera.diff_trigger_type,
-                                                         camera.delay_trigger_type),
-                                                   out_queue(out_queue) {
+                                                   delay(merger, sorted_trigger, hit_out_queue, trigger_out_queue,
+                                                          camera.diff_trigger_type,
+                                                         camera.delay_trigger_type) {
         for (int i = 0; i < 4; ++i) {
             sort_hits[i].start_worker();
         }
