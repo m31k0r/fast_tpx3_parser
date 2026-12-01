@@ -20,7 +20,7 @@
 
 using namespace fasttpx3;
 
-constexpr auto num_runs = 10;
+constexpr auto num_runs = 3;
 
 void printHistogram(const std::vector<double>& runtimes, int numBuckets = 10,
                     const std::string& unit = "ms") {
@@ -104,9 +104,11 @@ int main(int argc, char* argv[]) {
     TriggerSPSC trigger_outqueue(10);
     Camera camera;
     Parser<1, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
-    Exporter<HitSPSC, HitBatchPtr> exporter;
-    //Sink<HitSPSC, HitBatchPtr> exporter;
-    exporter.start(outqueue);
+    //Exporter<HitSPSC, HitBatchPtr> exporter;
+    Sink<HitSPSC, HitBatchPtr> hit_exporter;
+    Sink<TriggerSPSC,  TriggerBatchPtr> trigger_exporter;
+    hit_exporter.start(outqueue);
+    trigger_exporter.start(trigger_outqueue);
     for (int i = 0; i < num_runs; ++i) {
         const auto start = std::chrono::steady_clock::now();
         parser.new_file(filename);
@@ -128,7 +130,7 @@ int main(int argc, char* argv[]) {
     }
 
     parser.finish();
-    exporter.wait();
+    hit_exporter.wait();
     printHistogram(time_per_run, 10, "Gb/s");
     return 0;
 }

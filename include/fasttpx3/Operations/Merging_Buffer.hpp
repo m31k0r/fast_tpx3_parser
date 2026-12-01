@@ -15,11 +15,11 @@ namespace fasttpx3 {
 
 
 class Merger {
-   public:
+public:
     using HitQueue = rigtorp::SPSCQueue<QueueMessage<HitBatchPtr>>;
     using Array = std::array<Extractor<HitQueue, HitBatchPtr>, 4>;
-
-   private:
+    size_t counter = 0;
+private:
     Array extractors;
     HitBatchPtr current_batch;
     std::optional<QueueMessage<HitBatchPtr>> current;
@@ -81,7 +81,7 @@ class Merger {
         return true;
     }
 
-   public:
+public:
     Merger(Batch_Pool<HitBatch>& pool, Array arr)
         : extractors(std::move(arr)), batch_pool(pool) {}
 
@@ -104,11 +104,14 @@ class Merger {
         current.emplace(std::move(current_batch));
         return &*current;
     }
-    void pop() { current.reset(); }
+    void pop() { current.reset(); counter++;}
     size_t size() {
         size_t count = current ? 1 : 0;
         for (auto& extractor : extractors) count += extractor.size();
         return count;
+    }
+~Merger() {
+        std::cout<<"Merged: "<<counter<<" hits"<<std::endl;
     }
 };
 

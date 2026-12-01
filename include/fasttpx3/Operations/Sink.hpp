@@ -14,14 +14,14 @@ namespace fasttpx3 {
 
 template <typename Queue, typename BatchPtr>
 class Sink {
-    //size_t counter_batch = 0;
-    //size_t counter = 0;
+    size_t counter_batch = 0;
+    size_t counter = 0;
     std::jthread m_thread;
     std::atomic_size_t received_flushes = 0;
 
     void consume(const BatchPtr& batch) {
-        //++counter_batch;
-        //counter += batch->size;
+        ++counter_batch;
+        counter += batch->size;
     }
 
    public:
@@ -80,10 +80,10 @@ class Sink {
             }
         }
     }
-    /*~Sink() {
+    ~Sink() {
         std::cout << "Received " << counter_batch << " batches with " << counter
                   << " events\n";
-    }*/
+    }
 };
 
 }  // namespace fasttpx3

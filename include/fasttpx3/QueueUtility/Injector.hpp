@@ -110,11 +110,11 @@ class Injector {
         }
         return true;
     }
-    bool try_push(T val);
+    bool try_push(auto val);
 };
 
 template <typename OutQueue, typename BatchPtr, typename BatchPool, typename T>
-inline bool Injector<OutQueue, BatchPtr, BatchPool, T>::try_push(T val) {
+inline bool Injector<OutQueue, BatchPtr, BatchPool, T>::try_push(auto val) {
     ASSERT(not finished, "Cannot push after EOF");
     if (not current_batch) {
         current_batch = next_batch();

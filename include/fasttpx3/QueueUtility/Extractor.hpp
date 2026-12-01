@@ -18,6 +18,9 @@ template <typename InQueue, typename BatchPtr>
              SCQueueable<InQueue, QueueMessage<BatchPtr>>)
 
 class Extractor {
+public:
+    size_t counter = 0;
+private:
     using Batch = typename BatchPtr::element_type;
     using OwnedBatchPtr = std::unique_ptr<Batch>;
     using VariantPtr =
@@ -136,6 +139,7 @@ class Extractor {
     };
 
     void pop() {
+        counter++;
         DEBUG_ASSERT(current_batch);
         DEBUG_ASSERT(read_idx < current_batch->size);
         read_idx++;

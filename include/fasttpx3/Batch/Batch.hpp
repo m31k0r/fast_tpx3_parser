@@ -31,17 +31,40 @@ struct alignas(std::hardware_destructive_interference_size) U64Batch {
         size++;
     }
 };
+    class TriggerIterator;
+
+    struct Trigger {
+        uint64_t toa;
+        uint16_t type;
+        uint32_t delay;
+        uint32_t trigger_diff;
+
+        Trigger(TriggerIterator iter);
+        friend std::ostream &operator<<(std::ostream &os, const Trigger &t) {
+            return os << t.toa << ',' << t.type << ',' << t.delay << ',' << t.trigger_diff;
+        }
+        Trigger(uint64_t toa, uint16_t type, uint32_t delay=0, uint32_t trigger_diff=0):toa(toa),type(type),delay(delay),trigger_diff(trigger_diff) {}
+    };
 
 struct alignas(std::hardware_destructive_interference_size) TriggerBatch {
     std::array<uint64_t, BATCH_SIZE> toa{};
     std::array<uint8_t, BATCH_SIZE> type{};
+    std::array<uint32_t, BATCH_SIZE> delay{};
     size_t size{0};
     size_t sequence_number{0};
 
-    void push_back(uint64_t t_toa, uint8_t t_type) {
+    void push_back(uint64_t t_toa, uint8_t t_type, uint32_t t_delay) {
         DEBUG_ASSERT(size < BATCH_SIZE);
         toa[size] = t_toa;
         type[size] = t_type;
+        delay[size] = t_delay;
+        size++;
+    }
+    void push_back(const Trigger &trigger) {
+        DEBUG_ASSERT(size < BATCH_SIZE);
+        toa[size] = trigger.toa;
+        type[size] = trigger.type;
+        delay[size] = trigger.delay;
         size++;
     }
 };
@@ -59,7 +82,7 @@ struct Hit {
     uint16_t cluster_tot = 0;
     uint16_t cluster_size = 1;
 
-    Hit(HitIterator iter);
+    explicit Hit(HitIterator iter);
 
     friend std::ostream &operator<<(std::ostream &os, const Hit &hit) {
         return os << hit.toa << ',' << hit.tot << ',' << hit.x << ',' << hit.y
@@ -77,21 +100,6 @@ struct Hit {
           cluster_tot(cluster_tot),
           cluster_size(cluster_size) {}
 };
-class TriggerIterator;
-
-    struct Trigger {
-        uint64_t toa;
-        uint16_t type;
-        uint32_t delay;
-        uint32_t trigger_diff;
-
-        Trigger(TriggerIterator iter);
-        friend std::ostream &operator<<(std::ostream &os, const Trigger &t) {
-            return os << t.toa << ',' << t.type << ',' << t.delay << ',' << t.trigger_diff;
-        }
-        Trigger(uint64_t toa, uint16_t type, uint32_t delay=0, uint32_t trigger_diff=0):toa(toa),type(type),delay(delay),trigger_diff(trigger_diff) {}
-    };
-
 
 struct alignas(std::hardware_destructive_interference_size) HitBatch {
     std::array<uint64_t, BATCH_SIZE> toa{};
@@ -108,7 +116,7 @@ struct alignas(std::hardware_destructive_interference_size) HitBatch {
     size_t size{0};
     size_t sequence_number{0};
 
-    void push_back(Hit hit) {
+    void push_back(const Hit &hit) {
         DEBUG_ASSERT(size <= BATCH_SIZE);
         toa[size] = hit.toa;
         tot[size] = hit.tot;
@@ -120,6 +128,7 @@ struct alignas(std::hardware_destructive_interference_size) HitBatch {
         cluster_size[size] = hit.cluster_size;
         size++;
     }
+    void push_back(const HitIterator &iter);
 
     HitIterator operator[](size_t index);
 };

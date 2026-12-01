@@ -18,7 +18,7 @@ class ParseTrigger {
         out_batch->size = 0;
         for (const auto u64 : *batch) {
             auto [type, toa] = tpx3_helper::parse_trigger(u64);
-            out_batch->push_back(toa, type);
+            out_batch->push_back(toa, type,0);
         }
         for (auto &toa : out_batch->toa) {
             toa = clock_correction_.clock(toa);

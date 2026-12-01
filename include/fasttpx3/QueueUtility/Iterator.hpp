@@ -46,25 +46,18 @@ class TriggerIterator {
     TriggerBatch *batch;
     size_t idx;
 
-    [[nodiscard]] uint64_t get_toa() const {
-        DEBUG_ASSERT(batch);
-        DEBUG_ASSERT(idx < BATCH_SIZE);
-        return batch->toa[idx];
-    }
-
-    [[nodiscard]] uint8_t get_type() const {
-        DEBUG_ASSERT(batch);
-        DEBUG_ASSERT(idx < BATCH_SIZE);
-        return batch->type[idx];
-    }
-
    public:
     explicit operator bool() const noexcept { return batch != nullptr; }
 
+    void delay(uint64_t t_delay){batch->delay[idx] = t_delay; };
+    void type(uint16_t type) { batch->type[idx] = type; }
+    void toa(uint64_t toa) { batch->toa[idx] = toa; }
+
     TriggerIterator(TriggerBatch *batch, size_t idx) : batch(batch), idx(idx) {}
 
-    uint64_t toa() const { return get_toa(); }
-    uint8_t type() const { return get_type(); }
+    [[nodiscard]] auto toa() const { return batch->toa[idx]; }
+    [[nodiscard]] auto type() const { return batch->type[idx]; }
+    [[nodiscard]] auto delay() const { return batch->delay[idx]; }
 };
 
 struct U64Iterator {

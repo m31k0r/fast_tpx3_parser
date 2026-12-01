@@ -29,8 +29,8 @@ class Delay {
     uint64_t diff_time = 0;
     std::jthread m_thread;
 
-    Batch_Pool<QueueMessage<TriggerBatch>> trigger_pool_;
-    Batch_Pool<QueueMessage<HitBatch>> hit_pool_;
+    Batch_Pool<TriggerBatch> trigger_pool_;
+    Batch_Pool<HitBatch> hit_pool_;
 
     bool at_boundary(const auto &extractor) const {
         return extractor.boundary() != QueueBoundary::None;
@@ -42,10 +42,12 @@ class Delay {
                "Mismatched hit and trigger stream boundaries");
         if (boundary == QueueBoundary::EndOfStream) {
             hit_inj.finish(stop);
+            trigger_inj.finish(stop);
             return Step::Finished;
         }
         if (boundary == QueueBoundary::Flush) {
             if (not hit_inj.flush(stop)) return Step::Stopped;
+            if (not trigger_inj.flush(stop)) return Step::Stopped;
             hit_extractor.consume_boundary();
             trigger_extractor.consume_boundary();
         }
@@ -67,8 +69,20 @@ class Delay {
         //trigger_extractor.drain();
         if (not at_boundary(hit_extractor)) return Step::Continue;
         if (first_trigger) {
+            emit_trigger(first_trigger, stop);
             trigger_extractor.pop();
         } else if (at_boundary(trigger_extractor)) {
+            return finish_boundary(stop);
+        }
+        return Step::Continue;
+    }
+    Step handle_missing_trigger(const auto &first_hit, std::stop_token stop) {
+        //hit_extractor.drain();
+        if (not at_boundary(trigger_extractor)) return Step::Continue;
+        if (first_hit) {
+            emit_hit(first_hit, stop);
+            hit_extractor.pop();
+        } else if (at_boundary(hit_extractor)) {
             return finish_boundary(stop);
         }
         return Step::Continue;
@@ -87,6 +101,17 @@ class Delay {
         hit_extractor.pop();
         return Step::Continue;
     }
+    Step emit_trigger(TriggerIterator trigger,
+              std::stop_token stop) {
+        if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
+        trigger.delay(last_delay_time == 0 ? 0 : last_delay_time - trigger.toa());
+        while (not trigger_inj.try_push(trigger)) {
+            if (stop.stop_requested()) return Step::Stopped;
+        }
+        hit_extractor.pop();
+        return Step::Continue;
+    }
+
 
     Step step(std::stop_token stop) {
         const TriggerIterator first_trigger = trigger_extractor.front();
@@ -95,29 +120,24 @@ class Delay {
         if (not first_hit) return handle_missing_hit(first_trigger, stop);
         // Wait until the next trigger is known or triggers have ended.
         if (not first_trigger) {
-            //hit_extractor.drain();
-            if (not at_boundary(trigger_extractor)) return Step::Continue;
-            if (first_hit) {
-                hit_extractor.pop();
-            } else if (at_boundary(hit_extractor)) {
-                return finish_boundary(stop);
-            }
-            return Step::Continue;
+            return handle_missing_trigger(first_hit, stop);
         }
 
-        DEBUG_ASSERT(first_trigger);
         if (first_trigger.type() == diff_trigger_type) {
             diff_time = first_trigger.toa() - last_delay_time;
+            emit_trigger(first_trigger, stop);
             trigger_extractor.pop();
             return Step::Continue;
         }
         if (first_trigger.type() != delay_trigger_type) {
+            emit_trigger(first_trigger, stop);
             trigger_extractor.pop();
             return Step::Continue;
         }
         if (first_hit.toa() > last_delay_time) {
             last_delay_time = first_trigger.toa();
             diff_time = 0;
+            emit_trigger(first_trigger, stop);
             trigger_extractor.pop();
             return Step::Continue;
         }
@@ -131,8 +151,6 @@ class Delay {
         while (not stop.stop_requested()) {
             if (step(stop) != Step::Continue) return;
         }
-        std::cout << "Hits left: " << hit_extractor.size() << std::endl;
-        std::cout << "Trigger left: " << trigger_extractor.size() << std::endl;
     }
 
 public:
@@ -144,6 +162,10 @@ public:
           diff_trigger_type(diff_trigger_type),
           delay_trigger_type(delay_trigger_type), trigger_pool_(BATCH_POOL_SIZE), hit_pool_(BATCH_POOL_SIZE) {
         m_thread = std::jthread([this](std::stop_token stop) { run(stop); });
+    }
+    ~Delay() {
+        std::cout<< "Parsed events: " <<
+            hit_extractor.counter<<" hits " << trigger_extractor.counter<<" triggers" <<std::endl;
     }
 };
 
