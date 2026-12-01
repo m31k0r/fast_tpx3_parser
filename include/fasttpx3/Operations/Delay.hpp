@@ -69,8 +69,7 @@ class Delay {
         //trigger_extractor.drain();
         if (not at_boundary(hit_extractor)) return Step::Continue;
         if (first_trigger) {
-            emit_trigger(first_trigger, stop);
-            trigger_extractor.pop();
+            return emit_trigger(first_trigger, stop);
         } else if (at_boundary(trigger_extractor)) {
             return finish_boundary(stop);
         }
@@ -80,8 +79,7 @@ class Delay {
         //hit_extractor.drain();
         if (not at_boundary(trigger_extractor)) return Step::Continue;
         if (first_hit) {
-            emit_hit(first_hit, stop);
-            hit_extractor.pop();
+            return emit_hit(first_hit, stop);
         } else if (at_boundary(hit_extractor)) {
             return finish_boundary(stop);
         }
@@ -108,7 +106,7 @@ class Delay {
         while (not trigger_inj.try_push(trigger)) {
             if (stop.stop_requested()) return Step::Stopped;
         }
-        hit_extractor.pop();
+        trigger_extractor.pop();
         return Step::Continue;
     }
 
@@ -125,21 +123,15 @@ class Delay {
 
         if (first_trigger.type() == diff_trigger_type) {
             diff_time = first_trigger.toa() - last_delay_time;
-            emit_trigger(first_trigger, stop);
-            trigger_extractor.pop();
-            return Step::Continue;
+            return emit_trigger(first_trigger, stop);
         }
         if (first_trigger.type() != delay_trigger_type) {
-            emit_trigger(first_trigger, stop);
-            trigger_extractor.pop();
-            return Step::Continue;
+            return emit_trigger(first_trigger, stop);
         }
         if (first_hit.toa() > last_delay_time) {
             last_delay_time = first_trigger.toa();
             diff_time = 0;
-            emit_trigger(first_trigger, stop);
-            trigger_extractor.pop();
-            return Step::Continue;
+            return emit_trigger(first_trigger, stop);
         }
 
         const auto result = emit_hit(first_hit, stop);
