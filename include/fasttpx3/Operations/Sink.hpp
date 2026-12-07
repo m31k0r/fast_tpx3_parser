@@ -8,6 +8,9 @@
 #include <fasttpx3/QueueUtility/QueueConcepts.hpp>
 #include <fasttpx3/QueueUtility/QueueMessage.hpp>
 #include <fasttpx3/Utility/AdaptivBackoff.hpp>
+#include <fasttpx3/Utility/ThreadStats.hpp>
+#include <memory>
+#include <string>
 
 namespace fasttpx3 {
 
@@ -16,6 +19,8 @@ template <typename Queue, typename BatchPtr>
 class Sink {
     size_t counter_batch = 0;
     size_t counter = 0;
+    std::unique_ptr<ThreadStats> stats;
+    IdleTimer idle;
     std::jthread m_thread;
     std::atomic_size_t received_flushes = 0;
 
@@ -25,11 +30,15 @@ class Sink {
     }
 
    public:
+    explicit Sink(std::string name = "Sink")
+        : stats(std::make_unique<ThreadStats>(std::move(name))),
+          idle(*stats) {}
+    const ThreadStats& thread_stats() const { return *stats; }
     std::stop_token get_stop_token() { return m_thread.get_stop_token(); }
     bool operator()(Queue& queue) {
         if constexpr (SCQueueable<Queue, QueueMessage<BatchPtr>>) {
             if (auto* message = queue.front()) {
-                if (not message) return false;
+                idle.got_message();
                 auto value = std::move(*message);
                 queue.pop();
 
@@ -43,15 +52,21 @@ class Sink {
                         } else if constexpr (std::is_same_v<T, BatchPtr>) {
                             if (!item) return false;
                             consume(item);
+                            stats->batches.fetch_add(1, std::memory_order_relaxed);
                         }
                         return false;
                     },
                     value);
             }
+            idle.empty();
         } else {
             if (auto* batch = queue.front()) {
+                idle.got_message();
                 consume(*batch);
                 queue.pop();
+                stats->batches.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                idle.empty();
             }
         }
         return false;

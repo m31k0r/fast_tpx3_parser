@@ -18,6 +18,9 @@
 #include <fasttpx3/QueueUtility/Injector.hpp>
 #include <fasttpx3/Utility/SPSCQueue.h>
 #include <fasttpx3/Utility/helper.hpp>
+#include <fasttpx3/Utility/ThreadStats.hpp>
+#include <iostream>
+#include <memory>
 
 namespace fasttpx3 {
 
@@ -39,22 +42,31 @@ struct Pusher {
     size_t T_backoff = 0;
     size_t H_event = 0;
     size_t T_event = 0;
+    ThreadStats stats{"Reader (main)"};
 
     void insert_hit(uint64_t data, uint8_t t_chip_nr) {
         DEBUG_ASSERT(t_chip_nr < 4);
-        adaptive_backoff backoff;
-        while (not hit_inj[t_chip_nr].try_push(data)) {
-            backoff.pause();
-            H_backoff++;
+        if (not hit_inj[t_chip_nr].try_push(data)) {
+            stats.blocked.begin();
+            adaptive_backoff backoff;
+            do {
+                backoff.pause();
+                H_backoff++;
+            } while (not hit_inj[t_chip_nr].try_push(data));
+            stats.blocked.end();
         }
         H_event++;
     }
 
     void insert_trigger(uint64_t data) {
-        adaptive_backoff backoff;
-        while (not trigger_inj.try_push(data)) {
-            backoff.pause();
-            T_backoff++;
+        if (not trigger_inj.try_push(data)) {
+            stats.blocked.begin();
+            adaptive_backoff backoff;
+            do {
+                backoff.pause();
+                T_backoff++;
+            } while (not trigger_inj.try_push(data));
+            stats.blocked.end();
         }
         T_event++;
     };
@@ -177,6 +189,16 @@ public:
         //sink.start(trigger_out_queue);
         //sink_hit.start(merger);
     };
+
+    // Stats of every thread owned by the parser. The pointers stay valid for
+    // the lifetime of the parser.
+    std::vector<const ThreadStats *> thread_stats() const {
+        std::vector<const ThreadStats *> stats{&m_batch_handle.pusher.stats};
+        for (auto &s : sort_hits) stats.push_back(&s.thread_stats());
+        for (auto &w : m_parse_trigger) stats.push_back(&w.thread_stats());
+        stats.push_back(&delay.thread_stats());
+        return stats;
+    }
 
     void parseHeader(tpx3_helper::Header t_header) {
         header.parse_header(t_header);

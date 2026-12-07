@@ -3,6 +3,7 @@
 #include <numeric>
 #include <fasttpx3/Operations/Exporter.hpp>
 #include <fasttpx3/Parser.hpp>
+#include <fasttpx3/Utility/ThreadStats.hpp>
 #include <fasttpx3/Parsing/tpx3_helper.hpp>
 #include "Memory_Map.hpp"
 
@@ -103,10 +104,15 @@ int main(int argc, char* argv[]) {
     HitSPSC outqueue(10);
     TriggerSPSC trigger_outqueue(10);
     Camera camera;
-    Parser<1, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
+    Parser<2, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
     //Exporter<HitSPSC, HitBatchPtr> exporter;
-    Sink<HitSPSC, HitBatchPtr> hit_exporter;
-    Sink<TriggerSPSC,  TriggerBatchPtr> trigger_exporter;
+    Sink<HitSPSC, HitBatchPtr> hit_exporter{"Hit sink"};
+    Sink<TriggerSPSC,  TriggerBatchPtr> trigger_exporter{"Trigger sink"};
+    // Declared last so it stops reporting before the threads it observes exit.
+    auto stats = parser.thread_stats();
+    stats.push_back(&hit_exporter.thread_stats());
+    stats.push_back(&trigger_exporter.thread_stats());
+    ThreadReporter reporter(std::move(stats), std::cerr);
     hit_exporter.start(outqueue);
     trigger_exporter.start(trigger_outqueue);
     for (int i = 0; i < num_runs; ++i) {

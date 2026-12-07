@@ -9,6 +9,8 @@
 #include <fasttpx3/Constants.hpp>
 #include <fasttpx3/QueueUtility/Extractor.hpp>
 #include <fasttpx3/QueueUtility/Injector.hpp>
+#include <fasttpx3/Utility/ThreadStats.hpp>
+#include <memory>
 
 namespace fasttpx3 {
 
@@ -27,10 +29,22 @@ class Delay {
 
     uint64_t last_delay_time = 0;
     uint64_t diff_time = 0;
+    std::unique_ptr<ThreadStats> stats = std::make_unique<ThreadStats>("Delay/merge");
     std::jthread m_thread;
 
     Batch_Pool<TriggerBatch> trigger_pool_;
     Batch_Pool<HitBatch> hit_pool_;
+
+    bool push_waiting(auto &inj, auto item, const std::stop_token &stop) {
+        if (inj.try_push(item)) return true;
+        stats->blocked.begin();
+        bool pushed = false;
+        while (not (pushed = inj.try_push(item))) {
+            if (stop.stop_requested()) break;
+        }
+        stats->blocked.end();
+        return pushed;
+    }
 
     bool at_boundary(const auto &extractor) const {
         return extractor.boundary() != QueueBoundary::None;
@@ -93,9 +107,7 @@ class Delay {
         hit.trigger_diff(diff_time);
         if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
         hit.delay(last_delay_time == 0 ? 0 : last_delay_time - hit.toa());
-        while (not hit_inj.try_push(hit)) {
-            if (stop.stop_requested()) return Step::Stopped;
-        }
+        if (not push_waiting(hit_inj, hit, stop)) return Step::Stopped;
         hit_extractor.pop();
         return Step::Continue;
     }
@@ -103,9 +115,7 @@ class Delay {
               std::stop_token stop) {
         if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
         trigger.delay(last_delay_time == 0 ? 0 : last_delay_time - trigger.toa());
-        while (not trigger_inj.try_push(trigger)) {
-            if (stop.stop_requested()) return Step::Stopped;
-        }
+        if (not push_waiting(trigger_inj, trigger, stop)) return Step::Stopped;
         trigger_extractor.pop();
         return Step::Continue;
     }
@@ -140,12 +150,23 @@ class Delay {
 
     void run(std::stop_token stop) {
         pthread_setname_np(pthread_self(), "Delay");
+        IdleTimer idle(*stats);
         while (not stop.stop_requested()) {
+            const auto before = hit_extractor.counter + trigger_extractor.counter;
             if (step(stop) != Step::Continue) return;
+            // No hit or trigger consumed: the stage is waiting for input.
+            if (hit_extractor.counter + trigger_extractor.counter == before) {
+                idle.empty();
+            } else {
+                idle.got_message();
+                stats->batches.fetch_add(1, std::memory_order_relaxed);
+            }
         }
     }
 
 public:
+    const ThreadStats &thread_stats() const { return *stats; }
+
     Delay(HitQueue &hit, TriggerQueue &trigger, HitOutQueue &hit_out,TriggerOutQueue &trigger_out, uint16_t diff_trigger_type, uint16_t delay_trigger_type)
         : hit_extractor(hit),
           trigger_extractor(trigger),
