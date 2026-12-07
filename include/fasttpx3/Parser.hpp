@@ -170,8 +170,6 @@ class Parser {
     //Sink<Merger, HitBatchPtr> sink_hit;
     Delay<Merger, TriggerMerger, Hit_Out_Queue, Trigger_Out_Queue> delay;
 
-    std::unique_ptr<ThreadReporter> m_reporter;  // last: stops before threads it observes
-
 public:
     Parser(Hit_Out_Queue &hit_out_queue, Trigger_Out_Queue &trigger_out_queue, Camera &camera) : header(m_batch_handle.pusher),
                                                    sort_hits(make_array_l<Sort_t>(
@@ -188,13 +186,19 @@ public:
         for (int i = 0; i < 4; ++i) {
             sort_hits[i].start_worker();
         }
-        std::vector<const ThreadStats *> stats{&m_batch_handle.pusher.stats};
-        for (auto &s : sort_hits) stats.push_back(&s.thread_stats());
-        for (auto &w : m_parse_trigger) stats.push_back(&w.thread_stats());
-        m_reporter = std::make_unique<ThreadReporter>(std::move(stats), std::cerr);
         //sink.start(trigger_out_queue);
         //sink_hit.start(merger);
     };
+
+    // Stats of every thread owned by the parser. The pointers stay valid for
+    // the lifetime of the parser.
+    std::vector<const ThreadStats *> thread_stats() const {
+        std::vector<const ThreadStats *> stats{&m_batch_handle.pusher.stats};
+        for (auto &s : sort_hits) stats.push_back(&s.thread_stats());
+        for (auto &w : m_parse_trigger) stats.push_back(&w.thread_stats());
+        stats.push_back(&delay.thread_stats());
+        return stats;
+    }
 
     void parseHeader(tpx3_helper::Header t_header) {
         header.parse_header(t_header);
