@@ -12,6 +12,7 @@
 #include <fasttpx3/QueueUtility/QueueMessage.hpp>
 #include <fasttpx3/Utility/AdaptivBackoff.hpp>
 #include <fasttpx3/Utility/Buffer.hpp>
+#include <fasttpx3/Utility/ThreadStats.hpp>
 
 namespace fasttpx3 {
 
@@ -31,15 +32,19 @@ class Sort {
     Buffer<PreParsed, BATCH_SIZE> buffer_;
     std::array<PreParsed, BATCH_SIZE> buffer2_;
     bool buffer_filled = false;
+    std::unique_ptr<ThreadStats> stats;
     std::jthread m_thread;
 
 public:
+    const ThreadStats &thread_stats() const { return *stats; }
+
     Sort(InQueue &input_queue, OutQueue &output_queue,
          Batch_Pool<HitBatch> &pool, Camera &camera, uint8_t chip = 0)
         : m_hit_queue(input_queue),
           m_sorted_hit_queue(output_queue),
           parsehit(pool, camera, chip),
-          pool(pool) {
+          pool(pool),
+          stats(std::make_unique<ThreadStats>("Sorter " + std::to_string(chip))) {
     }
 
     void sort_emit(U64BatchPtr batch, std::stop_token stop) {
@@ -58,15 +63,9 @@ public:
         std::transform(buffer_.begin(), buffer_.middle(),
                        hit_batch->toa.begin(), [](auto b) { return b.toa; });
 
-        adaptive_backoff backoff;
         in_out -= hit_batch->size;
         ASSERT(in_out >= 0);
-        while (not m_sorted_hit_queue.try_push(std::move(hit_batch))) {
-            backoff.pause();
-            if (stop.stop_requested()) {
-                return;
-            }
-        }
+        push_blocking(m_sorted_hit_queue, std::move(hit_batch), stop, *stats);
     }
 
     void fill_buffer(U64BatchPtr batch) {
@@ -92,15 +91,9 @@ public:
                        hit_batch->toa.begin(),
                        [](auto b) { return b.toa; });
         ASSERT(hit_batch->size == n);
-        adaptive_backoff backoff;
         in_out -= hit_batch->size;
         ASSERT(in_out == 0);
-        while (not m_sorted_hit_queue.try_push(std::move(hit_batch))) {
-            backoff.pause();
-            if (stop.stop_requested()) {
-                return;
-            }
-        }
+        push_blocking(m_sorted_hit_queue, std::move(hit_batch), stop, *stats);
     }
 
     void flush_with_buffer(std::stop_token stop) {
@@ -110,12 +103,7 @@ public:
                        hit_batch->toa.begin(),
                        [](auto b) { return b.toa; });
         in_out -= hit_batch->size;
-        adaptive_backoff backoff;
-        while (not m_sorted_hit_queue.try_push(
-            std::move(hit_batch))) {
-            backoff.pause();
-            if (stop.stop_requested()) return;
-        }
+        push_blocking(m_sorted_hit_queue, std::move(hit_batch), stop, *stats);
         buffer_filled = false;
     }
 
@@ -124,42 +112,33 @@ public:
         if (buffer_filled) {
             flush_with_buffer(stop);
         }
-        adaptive_backoff backoff;
-        while (not m_sorted_hit_queue.try_push(EndOfStream{})) {
-            backoff.pause();
-            if (stop.stop_requested()) return;
-        }
+        push_blocking(m_sorted_hit_queue, EndOfStream{}, stop, *stats);
     }
 
     void new_file(NewFile message, std::stop_token stop) {
         if (buffer_filled) {
             flush_with_buffer(stop);
         }
-        adaptive_backoff backoff;
-        while (not m_sorted_hit_queue.try_push(message)) {
-            backoff.pause();
-            if (stop.stop_requested()) return;
-        }
+        push_blocking(m_sorted_hit_queue, message, stop, *stats);
     }
 
     void flush(std::stop_token stop) {
         if (buffer_filled) {
             flush_with_buffer(stop);
         }
-        adaptive_backoff backoff;
-        while (not m_sorted_hit_queue.try_push(Flush{})) {
-            backoff.pause();
-            if (stop.stop_requested()) return;
-        }
+        push_blocking(m_sorted_hit_queue, Flush{}, stop, *stats);
     }
 
     void start_worker() {
         m_thread = std::jthread([this](std::stop_token stop) {
                 pthread_setname_np(pthread_self(), "Sorter");
+                IdleTimer idle(*stats);
                 while (not stop.stop_requested()) {
                     if (not m_hit_queue.front()) {
+                        idle.empty();
                         continue;
                     }
+                    idle.got_message();
                     auto message = std::move(*m_hit_queue.front());
                     m_hit_queue.pop();
                     if (std::holds_alternative<EndOfStream>(message)) {
@@ -180,6 +159,7 @@ public:
                     DEBUG_ASSERT(batch);
                     const auto batch_size = batch->size;
                     if (batch_size == 0) continue;
+                    stats->batches.fetch_add(1, std::memory_order_relaxed);
 
                     if (not buffer_filled and batch_size == BATCH_SIZE) {
                         fill_buffer(std::move(batch));
@@ -205,16 +185,9 @@ public:
                                        hit_batch->toa.begin(),
                                        [](auto b) { return b.toa; });
                         DEBUG_ASSERT(hit_batch->size == batch_size);
-                        adaptive_backoff backoff;
                         in_out -= hit_batch->size;
                         DEBUG_ASSERT(in_out >= 0);
-                        while (not m_sorted_hit_queue.try_push(
-                            std::move(hit_batch))) {
-                            backoff.pause();
-                            if (stop.stop_requested()) {
-                                return;
-                            }
-                        }
+                        push_blocking(m_sorted_hit_queue, std::move(hit_batch), stop, *stats);
                     }
                 }
             }
