@@ -104,7 +104,7 @@ int main(int argc, char* argv[]) {
     HitSPSC outqueue(10);
     TriggerSPSC trigger_outqueue(10);
     Camera camera;
-    Parser<1, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
+    Parser<2, HitSPSC, TriggerSPSC, Camera> parser(outqueue, trigger_outqueue, camera);
     //Exporter<HitSPSC, HitBatchPtr> exporter;
     Sink<HitSPSC, HitBatchPtr> hit_exporter{"Hit sink"};
     Sink<TriggerSPSC,  TriggerBatchPtr> trigger_exporter{"Trigger sink"};

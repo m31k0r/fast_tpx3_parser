@@ -154,17 +154,6 @@ public:
                         stats_[i]->batches.load(std::memory_order_relaxed)};
         }
         last_time_ = ThreadStats::clock::now();
-        thread_ = std::jthread([this, interval](std::stop_token stop) {
-            pthread_setname_np(pthread_self(), "Reporter");
-            while (not stop.stop_requested()) {
-                const auto deadline = ThreadStats::clock::now() + interval;
-                while (ThreadStats::clock::now() < deadline) {
-                    if (stop.stop_requested()) return;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-                }
-                report();
-            }
-        });
     }
 
     ~ThreadReporter() {
