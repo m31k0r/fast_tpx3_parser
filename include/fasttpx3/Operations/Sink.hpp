@@ -22,7 +22,6 @@ class Sink {
     std::unique_ptr<ThreadStats> stats;
     IdleTimer idle;
     std::jthread m_thread;
-    std::atomic_size_t received_flushes = 0;
 
     void consume(const BatchPtr& batch) {
         ++counter_batch;
@@ -48,7 +47,6 @@ class Sink {
                         if constexpr (std::is_same_v<T, EndOfStream>) {
                             return true;
                         } else if constexpr (std::is_same_v<T, Flush>) {
-                            received_flushes.fetch_add(1);
                         } else if constexpr (std::is_same_v<T, BatchPtr>) {
                             if (!item) return false;
                             consume(item);
@@ -82,18 +80,6 @@ class Sink {
     }
     void wait() {
         if (m_thread.joinable()) m_thread.join();
-    }
-    void wait_for_flush() {
-        adaptive_backoff backoff;
-        for (;;) {
-            auto count = received_flushes.load();
-            if (count == 0) {
-                backoff.pause();
-            } else if (
-                received_flushes.compare_exchange_weak(count, count - 1)) {
-                return;
-            }
-        }
     }
     ~Sink() {
         std::cout << "Received " << counter_batch << " batches with " << counter
