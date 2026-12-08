@@ -53,7 +53,7 @@ struct alignas(std::hardware_destructive_interference_size) TriggerBatch {
     size_t size{0};
     size_t sequence_number{0};
 
-    void push_back(uint64_t t_toa, uint8_t t_type, uint32_t t_delay) {
+    void push_back(uint64_t t_toa, uint8_t t_type, uint32_t t_delay=0) {
         DEBUG_ASSERT(size < BATCH_SIZE);
         toa[size] = t_toa;
         type[size] = t_type;

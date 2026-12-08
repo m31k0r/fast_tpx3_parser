@@ -61,12 +61,10 @@ class Injector {
                 if (stop.stop_requested()) return false;
                 backoff.pause();
             }
-        } else if constexpr (requires { queue.begin(); queue.end(); }) {
-            for (auto &q : queue) {
-                while (not q.try_push(Flush{})) {
-                    if (stop.stop_requested()) return false;
-                    backoff.pause();
-                }
+        } else {
+            while (not queue[seq.get_sequence_number() % queue.size()].try_push(Flush{})) {
+                if (stop.stop_requested()) return false;
+                backoff.pause();
             }
         }
         return true;
@@ -81,11 +79,9 @@ class Injector {
                 backoff.pause();
             }
         } else {
-            for (auto &q : queue) {
-                while (not q.try_push(EndOfStream{})) {
-                    if (stop.stop_requested()) return false;
-                    backoff.pause();
-                }
+            while (not queue[seq.get_sequence_number() % queue.size()].try_push(EndOfStream{})) {
+                if (stop.stop_requested()) return false;
+                backoff.pause();
             }
         }
         finished = true;
@@ -101,12 +97,11 @@ class Injector {
                 backoff.pause();
             }
         } else {
-            for (auto &q : queue) {
-                while (not q.try_push(NewFile{file_name})) {
+                while (not queue[seq.get_sequence_number() % queue.size()].try_push(NewFile{file_name})) {
                     if (stop.stop_requested()) return false;
                     backoff.pause();
                 }
-            }
+
         }
         return true;
     }

@@ -15,10 +15,11 @@ TEST_CASE("Batch iterators expose hit, trigger, and word values") {
     REQUIRE(hit.y() == 4);
 
     TriggerBatch triggers;
-    triggers.push_back(200, 15);
+    triggers.push_back(200, 15, 10);
     TriggerIterator trigger(&triggers, 0);
     REQUIRE(trigger.toa() == 200);
     REQUIRE(trigger.type() == 15);
+    REQUIRE(trigger.delay() ==10);
 
     U64Batch words;
     words.push_back(9);

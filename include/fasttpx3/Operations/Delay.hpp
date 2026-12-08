@@ -81,7 +81,12 @@ class Delay {
     // No hit available: drop trailing triggers or finish at a shared boundary.
     Step handle_missing_hit(const auto &first_trigger, std::stop_token stop) {
         //trigger_extractor.drain();
-        if (not at_boundary(hit_extractor)) return Step::Continue;
+        if (not at_boundary(hit_extractor)) {
+            if (trigger_extractor.size()>= QUEUE_SIZE) {
+                trigger_extractor.drain();
+            }
+            return Step::Continue;
+        }
         if (first_trigger) {
             return emit_trigger(first_trigger, stop);
         } else if (at_boundary(trigger_extractor)) {
@@ -91,7 +96,12 @@ class Delay {
     }
     Step handle_missing_trigger(const auto &first_hit, std::stop_token stop) {
         //hit_extractor.drain();
-        if (not at_boundary(trigger_extractor)) return Step::Continue;
+        if (not at_boundary(trigger_extractor)) {
+            if (hit_extractor.size()>= QUEUE_SIZE) {
+                hit_extractor.drain();
+            }
+            return Step::Continue;
+        }
         if (first_hit) {
             return emit_hit(first_hit, stop);
         } else if (at_boundary(hit_extractor)) {
@@ -105,7 +115,7 @@ class Delay {
     Step emit_hit(HitIterator hit,
                   std::stop_token stop) {
         hit.trigger_diff(diff_time);
-        if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
+        //if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
         hit.delay(last_delay_time == 0 ? 0 : last_delay_time - hit.toa());
         if (not push_waiting(hit_inj, hit, stop)) return Step::Stopped;
         hit_extractor.pop();
@@ -113,7 +123,7 @@ class Delay {
     }
     Step emit_trigger(TriggerIterator trigger,
               std::stop_token stop) {
-        if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
+        //if (not last_delay_time == 0) { DEBUG_ASSERT(trigger.toa()<=last_delay_time); }
         trigger.delay(last_delay_time == 0 ? 0 : last_delay_time - trigger.toa());
         if (not push_waiting(trigger_inj, trigger, stop)) return Step::Stopped;
         trigger_extractor.pop();

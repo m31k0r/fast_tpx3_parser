@@ -8,7 +8,8 @@ namespace fasttpx3 {
 
 template <typename Pusher>
 class ParseHeader {
-    Pusher &m_pusher;
+    Pusher &
+        m_pusher;
 
    public:
     void parse_header(tpx3_helper::Header t_header) {
@@ -27,10 +28,9 @@ class ParseHeader {
                     break;
                 }
                 case FRAME_NIBBLE: {
-                }
-                default:
                     m_pusher.flush();
                     break;
+                }
             }
         }
     };
