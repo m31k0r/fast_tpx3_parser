@@ -11,6 +11,9 @@ struct Sequencer {
         batch->sequence_number = sequence_number;
         sequence_number++;
     }
+    [[nodiscard]] auto get_sequence_number() const -> uint64_t {
+        return sequence_number;
+    }
 };
 
 }  // namespace fasttpx3

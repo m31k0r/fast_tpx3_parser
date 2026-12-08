@@ -58,81 +58,81 @@ target_link_libraries(fasttpx3
 # Tests
 # ---------------------------------------------------------------------------
 option(ENABLE_TESTS "Enable tests" OFF)
-if(ENABLE_TESTS)
-  message(STATUS "Tests enabled")
-  enable_testing()
+if (ENABLE_TESTS)
+    message(STATUS "Tests enabled")
+    enable_testing()
 
-  find_package(Catch2 3 REQUIRED)
+    find_package(Catch2 3 REQUIRED)
 
-  add_executable(unit_tests
-        tests/Batch/Batch_Pool_test.cpp
-        tests/QueueUtility/Extractor_test.cpp
-        tests/QueueUtility/Injector_test.cpp
-        tests/QueueUtility/Sequencer_test.cpp
-        tests/Batch/Batch_test.cpp
-        tests/Operations/Sink_test.cpp
-          tests/Parsing/ParseHeader_test.cpp
-        tests/Parsing/ParseHits_test.cpp
-        tests/Parsing/ParseTrigger_test.cpp
-        tests/Parsing/tpx3_helper_test.cpp
-        tests/QueueUtility/Iterator_test.cpp
-        tests/Utility/AdaptivBackoff_test.cpp
-          tests/Memory_Map_test.cpp
-        tests/Utility/bits_test.cpp
-        tests/Utility/helper_test.cpp
-        tests/Utility/optional_test.cpp
-        tests/Utility/clock_correction_test.cpp
-        tests/Operations/Sorter_test.cpp
-        tests/Operations/Worker_test.cpp
-        tests/Operations/Pipeline_test.cpp
-        tests/Parser_test.cpp
+    add_executable(unit_tests
+            tests/Batch/Batch_Pool_test.cpp
+            tests/QueueUtility/Extractor_test.cpp
+            tests/QueueUtility/Injector_test.cpp
+            tests/QueueUtility/Sequencer_test.cpp
+            tests/Batch/Batch_test.cpp
+            tests/Operations/Sink_test.cpp
+            tests/Parsing/ParseHeader_test.cpp
+            tests/Parsing/ParseHits_test.cpp
+            tests/Parsing/ParseTrigger_test.cpp
+            tests/Parsing/tpx3_helper_test.cpp
+            tests/QueueUtility/Iterator_test.cpp
+            tests/Utility/AdaptivBackoff_test.cpp
+            tests/Memory_Map_test.cpp
+            tests/Utility/bits_test.cpp
+            tests/Utility/helper_test.cpp
+            tests/Utility/optional_test.cpp
+            tests/Utility/clock_correction_test.cpp
+            tests/Operations/Sorter_test.cpp
+            tests/Operations/Worker_test.cpp
+            tests/Operations/Pipeline_test.cpp
+            tests/Parser_test.cpp
 
-          tests/Camera_test.cpp
-          tests/Rotation_test.cpp
-          app/Rotation.cpp
-          app/Memory_Map.cpp
-  )
-  target_include_directories(unit_tests PRIVATE app)
-  target_link_libraries(unit_tests
-        PRIVATE
-        fasttpx3
-        Catch2::Catch2WithMain
-)
+            tests/Camera_test.cpp
+            tests/Rotation_test.cpp
+            app/Rotation.cpp
+            app/Memory_Map.cpp
+    )
+    target_include_directories(unit_tests PRIVATE app)
+    target_link_libraries(unit_tests
+            PRIVATE
+            fasttpx3
+            Catch2::Catch2WithMain
+    )
 
-  include(CTest)
-  include(Catch)
+    include(CTest)
+    include(Catch)
 
-  catch_discover_tests(unit_tests)
+    catch_discover_tests(unit_tests)
 
-endif()
+endif ()
 
 # ---------------------------------------------------------------------------
 # Benchmarks
 # ---------------------------------------------------------------------------
 option(ENABLE_BENCHMARKS "Enable benchmarks" OFF)
-if(ENABLE_BENCHMARKS)
-  find_package(benchmark REQUIRED)
-  message(STATUS "Benchmarks enabled")
-  add_executable(benchmarks
-        benchmarks/benchmark.cpp
-        benchmarks/bm_clock_correction.cpp
-        benchmarks/bm_delay.cpp
-        benchmarks/bm_merger.cpp
-        benchmarks/bm_parser.cpp
-        benchmarks/bm_parse_trigger.cpp
-        benchmarks/bm_sorter.cpp
-        benchmarks/bm_sink.cpp
-        benchmarks/bm_worker.cpp
-  )
+if (ENABLE_BENCHMARKS)
+    find_package(benchmark REQUIRED)
+    message(STATUS "Benchmarks enabled")
+    add_executable(benchmarks
+            benchmarks/benchmark.cpp
+            benchmarks/bm_clock_correction.cpp
+            benchmarks/bm_delay.cpp
+            benchmarks/bm_merger.cpp
+            benchmarks/bm_parser.cpp
+            benchmarks/bm_parse_trigger.cpp
+            benchmarks/bm_sorter.cpp
+            benchmarks/bm_sink.cpp
+            benchmarks/bm_worker.cpp
+    )
 
-  target_link_libraries(benchmarks
-        PRIVATE
-        fasttpx3
-        benchmark::benchmark
-)
-endif()
+    target_link_libraries(benchmarks
+            PRIVATE
+            fasttpx3
+            benchmark::benchmark
+    )
+endif ()
 
-add_executable(main app/main.cpp app/Rotation.cpp         app/Memory_Map.cpp)
+add_executable(main app/main.cpp app/Rotation.cpp app/Memory_Map.cpp)
 
 target_include_directories(main PRIVATE app)
 target_link_libraries(main

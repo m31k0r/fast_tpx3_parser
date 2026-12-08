@@ -40,8 +40,8 @@ class SPSCs2SPSC {
         }
 
         auto batch = std::get<T>(std::move(message));
-        ASSERT(batch);
-        ASSERT(batch->sequence_number == sequence_number, "Unexpected trigger batch sequence");
+        DEBUG_ASSERT(batch);
+        DEBUG_ASSERT(batch->sequence_number == sequence_number, "Unexpected trigger batch sequence");
         current.emplace(std::move(batch));
         ++sequence_number;
         return &*current;

@@ -48,7 +48,6 @@ public:
     }
 
     void sort_emit(U64BatchPtr batch, std::stop_token stop) {
-        DEBUG_ASSERT(batch->size == BATCH_SIZE);
         size_t n = batch->size;
         std::transform(
             batch->begin(), batch->end(), buffer2_.begin(),
