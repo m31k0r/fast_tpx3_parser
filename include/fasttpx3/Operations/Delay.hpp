@@ -118,6 +118,10 @@ class Delay {
         hit.trigger_diff(diff_time);
         //if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
         hit.delay(last_delay_time == 0 ? 0 : last_delay_time - hit.toa());
+        if (hit.toa() > last_delay_time) {
+            std::cerr<<"Timing missmatch "<<last_delay_time<<"<"<<hit.toa()<<std::endl;
+            hit.delay(0);
+        }
         if (not push_waiting(hit_inj, hit, stop)) return Step::Stopped;
         hit_extractor.pop();
         return Step::Continue;
