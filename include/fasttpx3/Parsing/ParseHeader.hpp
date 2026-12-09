@@ -28,7 +28,7 @@ class ParseHeader {
                     break;
                 }
                 case FRAME_NIBBLE: {
-                    m_pusher.flush();
+                    m_pusher.flush(t_header.chip_nr);
                     break;
                 }
             }

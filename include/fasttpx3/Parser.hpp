@@ -42,6 +42,7 @@ struct Pusher {
     size_t T_backoff = 0;
     size_t H_event = 0;
     size_t T_event = 0;
+    uint8_t trigger_chip_nr = 0;
     ThreadStats stats{"Reader (main)"};
 
     void insert_hit(uint64_t data, uint8_t t_chip_nr) {
@@ -89,9 +90,11 @@ struct Pusher {
           trigger_inj(trigger_queue, batch_pool) {
     }
 
-    void flush() {
-        std::for_each(hit_inj.begin(), hit_inj.end(), [](auto &f) { f.flush(); });
-        trigger_inj.flush();
+    void flush(uint8_t chip_nr) {
+        hit_inj[chip_nr].flush();
+        if (chip_nr == trigger_chip_nr) {
+            trigger_inj.flush();
+        }
     }
 };
 
