@@ -17,6 +17,7 @@ namespace fasttpx3 {
 
 
 #define MAX_EXPORT 1000
+//#define MAX_EXPORT std::numeric_limits<size_t>::max()
 template <typename Queue, typename BatchPtr>
 class Exporter {
     size_t counter_batch = 0;
@@ -36,7 +37,13 @@ class Exporter {
         for (size_t i = 0; i < batch->size; ++i) {
             cut_counter++;
             if (cut_counter<MAX_EXPORT)
-            outfile << Hit(batch->operator[](i)) << "\n";
+                if constexpr (std::is_same_v<BatchPtr, HitBatchPtr>) {
+                    outfile << Hit(batch->operator[](i)) << "\n";
+                }
+            if constexpr (std::is_same_v<BatchPtr, TriggerBatchPtr>) {
+                outfile << Trigger(batch->operator[](i)) << "\n";
+            }
+
         }
     }
 
@@ -110,7 +117,7 @@ class Exporter {
     explicit Exporter(std::string name = "Exporter")
         : stats(std::make_unique<ThreadStats>(std::move(name))),
           idle(*stats),
-          outfile("export.csv") {
+          outfile(std::is_same_v<BatchPtr, HitBatchPtr>? "hits.csv": "trigger.csv") {
         outfile << "toa, tot, x, y, delay, trigger_diff\n";
     }
 };

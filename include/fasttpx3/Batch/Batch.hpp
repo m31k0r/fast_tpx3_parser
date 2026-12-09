@@ -67,6 +67,8 @@ struct alignas(std::hardware_destructive_interference_size) TriggerBatch {
         delay[size] = trigger.delay;
         size++;
     }
+    TriggerIterator operator[](size_t index) ;
+
 };
 
 class HitIterator;
