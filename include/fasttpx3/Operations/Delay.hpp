@@ -70,6 +70,7 @@ class Delay {
                    trigger_extractor.file_message().filename,
                    "Mismatched hit and trigger files");
             hit_inj.new_file(hit_extractor.file_message().filename, stop);
+            trigger_inj.new_file(hit_extractor.file_message().filename, stop);
             hit_extractor.consume_boundary();
             trigger_extractor.consume_boundary();
             last_delay_time = 0;
