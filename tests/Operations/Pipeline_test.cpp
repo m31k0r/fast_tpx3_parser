@@ -31,6 +31,16 @@ auto wait_front(Queue& queue) {
 using HitQueue = rigtorp::SPSCQueue<QueueMessage<HitBatchPtr>>;
 using TriggerQueue = rigtorp::SPSCQueue<QueueMessage<TriggerBatchPtr>>;
 
+void drain_triggers_to_eof(TriggerQueue& queue) {
+    while (true) {
+        auto* message = wait_front(queue);
+        REQUIRE(message);
+        const bool done = std::holds_alternative<EndOfStream>(*message);
+        queue.pop();
+        if (done) return;
+    }
+}
+
 struct TestTriggerWork {
     Batch_Pool<TriggerBatch>& pool;
     TriggerBatchPtr parse(U64BatchPtr input) {
@@ -362,6 +372,186 @@ TEST_CASE("Delay processes hits without triggers", "[EOF]") {
     REQUIRE(message);
     REQUIRE(std::holds_alternative<EndOfStream>(*message));
     output.pop();
+}
+
+TEST_CASE("Delay keeps trailing trigger state across flush", "[Delay][Flush]") {
+    Batch_Pool<HitBatch> hit_pool(1);
+    Batch_Pool<TriggerBatch> trigger_pool(2);
+    HitQueue hits(4);
+    TriggerQueue triggers(4);
+    HitQueue output(4);
+    TriggerQueue output_triggers(4);
+    Camera camera;
+
+    hits.push(Flush{});
+    auto hit = hit_pool.acquire_batch_blocking();
+    hit->push_back({50, 0, 0, 0});
+    hits.push(std::move(hit));
+    hits.push(EndOfStream{});
+
+    auto first = trigger_pool.acquire_batch_blocking();
+    first->push_back(100, camera.delay_trigger_type);
+    first->push_back(120, camera.diff_trigger_type);
+    triggers.push(std::move(first));
+    triggers.push(Flush{});
+    auto second = trigger_pool.acquire_batch_blocking();
+    second->push_back(200, camera.delay_trigger_type);
+    triggers.push(std::move(second));
+    triggers.push(EndOfStream{});
+
+    Delay<HitQueue, TriggerQueue, HitQueue, TriggerQueue> delay(
+        hits, triggers, output, output_triggers, camera.diff_trigger_type,
+        camera.delay_trigger_type);
+    auto* message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<Flush>(*message));
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    auto& batch = std::get<HitBatchPtr>(*message);
+    REQUIRE(batch->size == 1);
+    CHECK(batch->delay[0] == 50);
+    CHECK(batch->trigger_diff[0] == 20);
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<EndOfStream>(*message));
+    output.pop();
+
+    auto* trigger_message = wait_front(output_triggers);
+    REQUIRE(trigger_message);
+    auto& trigger_batch = std::get<TriggerBatchPtr>(*trigger_message);
+    REQUIRE(trigger_batch->size == 2);
+    CHECK(trigger_batch->delay[0] == 0);
+    CHECK(trigger_batch->delay[1] == 0);
+    output_triggers.pop();
+    drain_triggers_to_eof(output_triggers);
+}
+
+TEST_CASE("Delay finalizes unmatched hits at flush", "[Delay][Flush]") {
+    Batch_Pool<HitBatch> hit_pool(2);
+    Batch_Pool<TriggerBatch> trigger_pool(2);
+    HitQueue hits(4);
+    TriggerQueue triggers(4);
+    HitQueue output(4);
+    TriggerQueue output_triggers(4);
+    Camera camera;
+
+    auto first_hit = hit_pool.acquire_batch_blocking();
+    first_hit->push_back({200, 0, 0, 0});
+    hits.push(std::move(first_hit));
+    hits.push(Flush{});
+    auto second_hit = hit_pool.acquire_batch_blocking();
+    second_hit->push_back({250, 0, 0, 0});
+    hits.push(std::move(second_hit));
+    hits.push(EndOfStream{});
+
+    auto first_trigger = trigger_pool.acquire_batch_blocking();
+    first_trigger->push_back(100, camera.delay_trigger_type);
+    first_trigger->push_back(120, camera.diff_trigger_type);
+    triggers.push(std::move(first_trigger));
+    triggers.push(Flush{});
+    auto second_trigger = trigger_pool.acquire_batch_blocking();
+    second_trigger->push_back(300, camera.delay_trigger_type);
+    triggers.push(std::move(second_trigger));
+    triggers.push(EndOfStream{});
+
+    Delay<HitQueue, TriggerQueue, HitQueue, TriggerQueue> delay(
+        hits, triggers, output, output_triggers, camera.diff_trigger_type,
+        camera.delay_trigger_type);
+    auto* message = wait_front(output);
+    REQUIRE(message);
+    auto& first = std::get<HitBatchPtr>(*message);
+    REQUIRE(first->size == 1);
+    CHECK(first->delay[0] == 0);
+    CHECK(first->trigger_diff[0] == 0);
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<Flush>(*message));
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    auto& second = std::get<HitBatchPtr>(*message);
+    REQUIRE(second->size == 1);
+    CHECK(second->delay[0] == 50);
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<EndOfStream>(*message));
+    output.pop();
+    drain_triggers_to_eof(output_triggers);
+}
+
+TEST_CASE("Delay matches a hit at time zero", "[Delay][EOF]") {
+    Batch_Pool<HitBatch> hit_pool(1);
+    Batch_Pool<TriggerBatch> trigger_pool(1);
+    HitQueue hits(2);
+    TriggerQueue triggers(2);
+    HitQueue output(2);
+    TriggerQueue output_triggers(2);
+    Camera camera;
+    auto hit = hit_pool.acquire_batch_blocking();
+    hit->push_back({0, 0, 0, 0});
+    hits.push(std::move(hit));
+    hits.push(EndOfStream{});
+    auto trigger = trigger_pool.acquire_batch_blocking();
+    trigger->push_back(100, camera.delay_trigger_type);
+    triggers.push(std::move(trigger));
+    triggers.push(EndOfStream{});
+
+    Delay<HitQueue, TriggerQueue, HitQueue, TriggerQueue> delay(
+        hits, triggers, output, output_triggers, camera.diff_trigger_type,
+        camera.delay_trigger_type);
+    auto* message = wait_front(output);
+    REQUIRE(message);
+    CHECK(std::get<HitBatchPtr>(*message)->delay[0] == 100);
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<EndOfStream>(*message));
+    output.pop();
+    drain_triggers_to_eof(output_triggers);
+}
+
+TEST_CASE("Delay resets trailing trigger state at a new file", "[Delay][NewFile]") {
+    Batch_Pool<HitBatch> hit_pool(1);
+    Batch_Pool<TriggerBatch> trigger_pool(2);
+    HitQueue hits(3);
+    TriggerQueue triggers(4);
+    HitQueue output(3);
+    TriggerQueue output_triggers(4);
+    Camera camera;
+    hits.push(NewFile{"next.tpx3"});
+    auto hit = hit_pool.acquire_batch_blocking();
+    hit->push_back({50, 0, 0, 0});
+    hits.push(std::move(hit));
+    hits.push(EndOfStream{});
+    auto first = trigger_pool.acquire_batch_blocking();
+    first->push_back(100, camera.delay_trigger_type);
+    triggers.push(std::move(first));
+    triggers.push(NewFile{"next.tpx3"});
+    auto second = trigger_pool.acquire_batch_blocking();
+    second->push_back(200, camera.delay_trigger_type);
+    triggers.push(std::move(second));
+    triggers.push(EndOfStream{});
+
+    Delay<HitQueue, TriggerQueue, HitQueue, TriggerQueue> delay(
+        hits, triggers, output, output_triggers, camera.diff_trigger_type,
+        camera.delay_trigger_type);
+    auto* message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<NewFile>(*message));
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    CHECK(std::get<HitBatchPtr>(*message)->delay[0] == 150);
+    output.pop();
+    message = wait_front(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<EndOfStream>(*message));
+    output.pop();
+    drain_triggers_to_eof(output_triggers);
 }
 
 TEST_CASE("New-file boundaries travel through hit merge and delay",

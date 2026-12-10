@@ -28,6 +28,7 @@ class Delay {
     uint16_t delay_trigger_type;
 
     uint64_t last_delay_time = 0;
+    bool has_delay_time = false;
     uint64_t diff_time = 0;
     std::unique_ptr<ThreadStats> stats = std::make_unique<ThreadStats>("Delay/merge");
     std::jthread m_thread;
@@ -74,12 +75,13 @@ class Delay {
             hit_extractor.consume_boundary();
             trigger_extractor.consume_boundary();
             last_delay_time = 0;
+            has_delay_time = false;
             diff_time = 0;
         }
         return Step::Continue;
     }
 
-    // No hit available: drop trailing triggers or finish at a shared boundary.
+    // Process trailing triggers or finish at a shared boundary.
     Step handle_missing_hit(const auto &first_trigger, std::stop_token stop) {
         //trigger_extractor.drain();
         if (not at_boundary(hit_extractor)) {
@@ -89,7 +91,7 @@ class Delay {
             return Step::Continue;
         }
         if (first_trigger) {
-            return emit_trigger(first_trigger, stop);
+            return process_trigger(first_trigger, stop);
         } else if (at_boundary(trigger_extractor)) {
             return finish_boundary(stop);
         }
@@ -111,16 +113,13 @@ class Delay {
         return Step::Continue;
     }
 
-    // Hit lies between the previous trigger (last_delay_time) and the next
-    // one; trigger_diff is the interval between them, 0 if there is no next.
     Step emit_hit(HitIterator hit,
                   std::stop_token stop) {
-        hit.trigger_diff(diff_time);
-        //if (not last_delay_time == 0) { DEBUG_ASSERT(hit.toa()<=last_delay_time); }
-        hit.delay(last_delay_time == 0 ? 0 : last_delay_time - hit.toa());
-        if (hit.toa() > last_delay_time) {
+        const bool matched = has_delay_time && hit.toa() <= last_delay_time;
+        hit.trigger_diff(matched ? diff_time : 0);
+        hit.delay(matched ? last_delay_time - hit.toa() : 0);
+        if (has_delay_time && not matched) {
             std::cerr<<"Timing missmatch "<<last_delay_time<<"<"<<hit.toa()<<std::endl;
-            hit.delay(0);
         }
         if (not push_waiting(hit_inj, hit, stop)) return Step::Stopped;
         hit_extractor.pop();
@@ -128,11 +127,25 @@ class Delay {
     }
     Step emit_trigger(TriggerIterator trigger,
               std::stop_token stop) {
-        //if (not last_delay_time == 0) { DEBUG_ASSERT(trigger.toa()<=last_delay_time); }
-        trigger.delay(last_delay_time == 0 ? 0 : last_delay_time - trigger.toa());
+        trigger.delay(has_delay_time && trigger.toa() <= last_delay_time
+                          ? last_delay_time - trigger.toa()
+                          : 0);
         if (not push_waiting(trigger_inj, trigger, stop)) return Step::Stopped;
         trigger_extractor.pop();
         return Step::Continue;
+    }
+
+    Step process_trigger(TriggerIterator trigger, std::stop_token stop) {
+        if (trigger.type() == diff_trigger_type) {
+            diff_time = has_delay_time && trigger.toa() >= last_delay_time
+                            ? trigger.toa() - last_delay_time
+                            : 0;
+        } else if (trigger.type() == delay_trigger_type) {
+            last_delay_time = trigger.toa();
+            has_delay_time = true;
+            diff_time = 0;
+        }
+        return emit_trigger(trigger, stop);
     }
 
 
@@ -146,17 +159,12 @@ class Delay {
             return handle_missing_trigger(first_hit, stop);
         }
 
-        if (first_trigger.type() == diff_trigger_type) {
-            diff_time = first_trigger.toa() - last_delay_time;
-            return emit_trigger(first_trigger, stop);
-        }
         if (first_trigger.type() != delay_trigger_type) {
-            return emit_trigger(first_trigger, stop);
+            return process_trigger(first_trigger, stop);
         }
-        if (first_hit.toa() > last_delay_time) {
-            last_delay_time = first_trigger.toa();
-            diff_time = 0;
-            return emit_trigger(first_trigger, stop);
+        if (first_trigger.type() == diff_trigger_type ||
+            not has_delay_time || first_hit.toa() > last_delay_time) {
+            return process_trigger(first_trigger, stop);
         }
 
         const auto result = emit_hit(first_hit, stop);

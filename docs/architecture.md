@@ -72,9 +72,10 @@ pending batch followed by an explicit `Flush` message without ending the
 stream; `finish()` flushes, sends EOF to each input queue, and waits for the
 sink. No further input may be pushed after finish. Sorters emit buffered hits
 before flush or EOF, and the hit and trigger mergers synchronize flushes and
-wait for all their inputs to end. The delay stage processes remaining hits
-after trigger EOF using the last observed delay trigger (or zero if none was
-observed), then flushes and sends EOF to the sink.
+wait for all their inputs to end. The delay stage assigns each hit the time
+to its next delay trigger. Hits with no matching delay trigger before a flush,
+new file, or EOF receive zero delay and zero trigger difference. A flush keeps
+trigger state for subsequent data; a new file resets it.
 
 ### Sorting and merging
 
