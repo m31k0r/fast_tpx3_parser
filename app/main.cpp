@@ -21,7 +21,7 @@
 
 using namespace fasttpx3;
 
-constexpr auto num_runs = 1;
+constexpr auto num_runs = 10;
 
 void printHistogram(const std::vector<double>& runtimes, int numBuckets = 10,
                     const std::string& unit = "ms") {
