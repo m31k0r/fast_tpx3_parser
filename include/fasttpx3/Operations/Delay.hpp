@@ -16,6 +16,69 @@
 
 
 namespace {
+    using namespace fasttpx3;
+    class QueueSync {
+        rigtorp::SPSCQueue<QueueMessage<HitBatchPtr>> &hit_queue;
+        rigtorp::SPSCQueue<QueueMessage<TriggerBatchPtr>> &trigger_queue;
+        using HitBatch = typename HitBatchPtr::element_type;
+        using OwnedHitBatchPtr = std::unique_ptr<HitBatch>;
+        using TriggerBatch = typename TriggerBatchPtr::element_type;
+        using OwnedTriggerBatchPtr = std::unique_ptr<TriggerBatch>;
+
+        std::deque<OwnedTriggerBatchPtr> owned_triggers;
+        std::deque<OwnedHitBatchPtr> owned_hits;
+
+        void drain() {
+            if (hit_queue.size() == 0 and trigger_queue.size() >= QUEUE_SIZE) {
+                owned_triggers.emplace_back(std::make_unique<TriggerBatch>(
+                    *std::get<TriggerBatchPtr>(*trigger_queue.front())));
+                trigger_queue.pop();
+            }
+            if (trigger_queue.size() == 0 and hit_queue.size() >= QUEUE_SIZE) {
+                owned_hits.emplace_back(std::make_unique<HitBatch>(
+                    *std::get<HitBatchPtr>(*hit_queue.front())));
+                hit_queue.pop();
+            }
+        }
+
+    public:
+        QueueSync(
+            rigtorp::SPSCQueue<QueueMessage<HitBatchPtr>> &hits,
+            rigtorp::SPSCQueue<QueueMessage<TriggerBatchPtr>> &triggers)
+            : hit_queue(hits), trigger_queue(triggers) {}
+
+        auto front_hit() {
+            drain();
+            if (!owned_hits.empty())
+                return owned_hits.front().get();
+
+            return std::get<HitBatchPtr>(*hit_queue.front()).get();
+        }
+
+        auto front_trigger() {
+            drain();
+            if (!owned_triggers.empty())
+                return owned_triggers.front().get();
+
+            return std::get<TriggerBatchPtr>(*trigger_queue.front()).get();
+        }
+
+        void pop_hit() {
+            if (!owned_hits.empty())
+                owned_hits.pop_front();
+            else
+                hit_queue.pop();
+        }
+
+        void pop_trigger() {
+            if (!owned_triggers.empty())
+                owned_triggers.pop_front();
+            else
+                trigger_queue.pop();
+        }
+    };
+
+
     template<typename Queue, typename Iterator, typename BatchPtr>
     class BatchIterator {
     public:
@@ -82,8 +145,7 @@ template<typename HitQueue, typename TriggerQueue, typename HitOutQueue ,typenam
 class Delay {
     enum class Step { Continue, Finished, Stopped };
 
-    HitQueue &hit_in;
-    TriggerQueue &trigger_in;
+    QueueSync &in;
     HitOutQueue &hit_out;
     TriggerOutQueue &trigger_out;
 
@@ -118,7 +180,6 @@ void run(std::stop_token stop_token) {
     bool stop_hit = false;
     while (not stop_token.stop_requested()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        std::cout<<hit_in.size()<<" "<<trigger_in.size()<<std::endl;
         BatchIterator<HitQueue, HitIterator, HitBatchPtr> hit_iter(hit_in, false);
         BatchIterator<TriggerQueue, TriggerIterator, TriggerBatchPtr> trigger_iter(trigger_in, false);
 
