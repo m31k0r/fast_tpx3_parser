@@ -57,6 +57,11 @@ insert position and sequence number. `Batch_Pool` preallocates batch objects
 and returns them in `unique_ptr`s whose deleters return the objects to the
 pool. This lets queues transfer batch ownership without allocating a batch for
 each enqueue.
+`QueueSync` copies batches from the opposite input while waiting for an empty
+input, releasing their pool slots and buffering them in FIFO order in local
+memory. Its hit and trigger adaptors expose the same `front()`/`pop()`
+message interface as the input queues; buffered copies are freed when their
+batch pointers are released. Overflow memory grows with the stream imbalance.
 
 `BatchHandle` owns the pool, four hit queues, one trigger queue, and the
 currently accumulating batches. When a batch fills, it is submitted to its

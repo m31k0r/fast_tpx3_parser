@@ -70,6 +70,7 @@ if (ENABLE_TESTS)
             tests/QueueUtility/Sequencer_test.cpp
             tests/Batch/Batch_test.cpp
             tests/Operations/Sink_test.cpp
+            tests/Operations/QueueSync_test.cpp
             tests/Parsing/ParseHeader_test.cpp
             tests/Parsing/ParseHits_test.cpp
             tests/Parsing/ParseTrigger_test.cpp
