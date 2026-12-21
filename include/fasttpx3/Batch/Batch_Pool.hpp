@@ -18,9 +18,12 @@ class Batch_Pool {
         Batch_Pool *pool;
 
         void operator()(Batch *batch) const noexcept {
-            DEBUG_ASSERT(pool);
             DEBUG_ASSERT(batch);
-            pool->release_batch_blocking(batch);
+            if (pool) {
+                pool->release_batch_blocking(batch);
+            } else {
+                delete batch;
+            }
         }
     };
 
@@ -36,6 +39,9 @@ class Batch_Pool {
     explicit Batch_Pool(size_t capacity);
     ~Batch_Pool();
     std::unique_ptr<Batch, Deleter> acquire_batch_blocking();
+    static BatchPtr copy_batch(const Batch &batch) {
+        return BatchPtr(new Batch(batch), Deleter{nullptr});
+    }
 
     size_t available_batches();
     // Disable copying

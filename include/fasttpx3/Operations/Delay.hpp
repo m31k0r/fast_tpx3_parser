@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <iostream>
 #include <stop_token>
 #include <thread>
@@ -11,6 +12,8 @@
 #include <fasttpx3/QueueUtility/Injector.hpp>
 #include <fasttpx3/Utility/ThreadStats.hpp>
 #include <memory>
+#include <optional>
+#include <type_traits>
 
 #include "fasttpx3/Utility/SPSCQueue.h"
 
@@ -20,111 +23,76 @@ namespace {
 
     template <typename HitQueue, typename TriggerQueue>
     class QueueSync {
-        HitQueue &hit_queue;
-        TriggerQueue &trigger_queue;
+        template <typename Queue, typename BatchPtr>
+        class Stream {
+            using Message = QueueMessage<BatchPtr>;
+            using Batch = typename BatchPtr::element_type;
+            Queue &queue;
+            std::optional<Message> current;
+            std::deque<Message> overflow;
 
-        Batch_Pool<HitBatch> h_pool;
-        Batch_Pool<TriggerBatch> t_pool;
+        public:
+            explicit Stream(Queue &queue) : queue(queue) {}
 
-        using HitBatch = typename HitBatchPtr::element_type;
-        using OwnedHitBatchPtr = QueueMessage<std::unique_ptr<HitBatch>>;
-        using TriggerBatch = typename TriggerBatchPtr::element_type;
-        using OwnedTriggerBatchPtr = QueueMessage<std::unique_ptr<TriggerBatch>>;
-
-        std::deque<OwnedTriggerBatchPtr> owned_triggers;
-        std::deque<OwnedHitBatchPtr> owned_hits;
-
-        void drain() {
-            if (trigger_queue.size() >= QUEUE_SIZE) {
-                const auto front = std::move(*trigger_queue.front());
-                trigger_queue.pop();
-                if (std::holds_alternative<TriggerBatchPtr>(front)) {
-                    owned_triggers.emplace_back(std::make_unique<TriggerBatch>(
-                          *std::get<TriggerBatchPtr>(std::move(front))));
-                }
-                else {
-                    if (std::holds_alternative<EndOfStream>(front)) {
-                        owned_triggers.emplace_back(EndOfStream{});
-                    }
-                    if (std::holds_alternative<Flush>(front)) {
-                        owned_triggers.emplace_back(Flush{});
-                    }
-                    if (std::holds_alternative<NewFile>(front)) {
-                        owned_triggers.emplace_back(std::get<NewFile>(front));
-                    }
-
-                }
-                std::cout<<"drain";
+            Message *front() {
+                if (current) return &*current;
+                if (not overflow.empty()) return &overflow.front();
+                auto *message = queue.front();
+                if (not message) return nullptr;
+                current.emplace(std::move(*message));
+                queue.pop();
+                return &*current;
             }
-            if (hit_queue.size() >= QUEUE_SIZE) {
-                const auto front = std::move(*hit_queue.front());
-                hit_queue.pop();
-                if (std::holds_alternative<HitBatchPtr>(front)) {
-                    owned_hits.emplace_back(std::make_unique<HitBatch>(
-                          *std::get<HitBatchPtr>(std::move(front))));
+
+            void pop() {
+                if (current) {
+                    current.reset();
+                } else {
+                    DEBUG_ASSERT(not overflow.empty());
+                    overflow.pop_front();
                 }
-                else {
-                    if (std::holds_alternative<EndOfStream>(front)) {
-                        owned_hits.emplace_back(EndOfStream{});
-                    }
-                    if (std::holds_alternative<Flush>(front)) {
-                        owned_hits.emplace_back(Flush{});
-                    }
-                    if (std::holds_alternative<NewFile>(front)) {
-                        owned_hits.emplace_back(std::get<NewFile>(front));
-                    }
-
-                }
-                std::cout<<"drain";
             }
-        }
 
-        auto front_hit() -> QueueMessage<HitBatchPtr>*{
-            const auto front = hit_queue.front();
-            if (not front){drain();}
-            return front;
-        }
-
-        auto front_trigger() {
-            const auto front = trigger_queue.front();
-            if (not front){drain();}
-            //std::cout<<"T"<< hit_queue.size()<< " "<<trigger_queue.size()<< " -> "  <<(bool)trigger_queue.front()<< std::endl;
-            return front;
-        }
-
-        void pop_hit() {
-            if (not owned_hits.empty()) {
-                return; owned_hits.pop_front();
+            void spill_one() {
+                auto *message = queue.front();
+                if (not message) return;
+                overflow.emplace_back(std::visit([](const auto &value) -> Message {
+                    using Value = std::decay_t<decltype(value)>;
+                    if constexpr (std::is_same_v<Value, BatchPtr>) {
+                        DEBUG_ASSERT(value);
+                        return Batch_Pool<Batch>::copy_batch(*value);
+                    } else {
+                        return value;
+                    }
+                }, *message));
+                queue.pop();
             }
-            DEBUG_ASSERT(hit_queue.front());
-            hit_queue.pop();
-        }
+        };
 
-        void pop_trigger() {
-            if (not owned_triggers.empty()) {
-                return owned_triggers.pop_front();
-            }
-            DEBUG_ASSERT(trigger_queue.front());
-            trigger_queue.pop();
-        }
+        Stream<HitQueue, HitBatchPtr> hits;
+        Stream<TriggerQueue, TriggerBatchPtr> triggers;
 
     public:
         struct HitAdaptor {
             QueueSync& owner;
-            auto front() {
-                return owner.front_hit();
+            QueueMessage<HitBatchPtr>* front() {
+                auto *message = owner.hits.front();
+                if (not message) owner.triggers.spill_one();
+                return message;
             }
-            auto pop() {
-                owner.pop_hit();
+            void pop() {
+                owner.hits.pop();
             }
         };
         struct TriggerAdaptor {
             QueueSync& owner;
-            auto front() {
-                return owner.front_trigger();
+            QueueMessage<TriggerBatchPtr>* front() {
+                auto *message = owner.triggers.front();
+                if (not message) owner.hits.spill_one();
+                return message;
             }
-            auto pop() {
-                owner.pop_trigger();
+            void pop() {
+                owner.triggers.pop();
             }
         };
 
@@ -133,7 +101,7 @@ namespace {
         QueueSync(
             HitQueue &hits,
             TriggerQueue &triggers)
-            : hit_queue(hits), trigger_queue(triggers), hit(*this), trigger(*this) {}
+            : hits(hits), triggers(triggers), hit(*this), trigger(*this) {}
 
 
     };
