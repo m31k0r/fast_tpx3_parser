@@ -24,7 +24,7 @@ struct RecordingPusher {
         hits.emplace_back(word, chip);
     }
     void insert_trigger(uint64_t word) { triggers.push_back(word); }
-    void flush() {}
+    void flush(uint8_t chip) {}
 };
 
 auto temporary_path() {

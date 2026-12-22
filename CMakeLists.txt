@@ -91,6 +91,7 @@ if (ENABLE_TESTS)
             tests/Rotation_test.cpp
             app/Rotation.cpp
             app/Memory_Map.cpp
+            tests/test_helper.hpp
     )
     target_include_directories(unit_tests PRIVATE app)
     target_link_libraries(unit_tests

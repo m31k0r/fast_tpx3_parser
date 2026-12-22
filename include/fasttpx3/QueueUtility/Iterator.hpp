@@ -12,7 +12,7 @@ class HitIterator {
     size_t idx;
 
 
-    void assert_iterator() {
+    void assert_iterator() const {
         DEBUG_ASSERT(batch);
         DEBUG_ASSERT(idx < BATCH_SIZE);
     }
@@ -22,25 +22,25 @@ class HitIterator {
 
     HitIterator(HitBatch *batch, size_t idx) : batch(batch), idx(idx) {}
 
-    [[nodiscard]] auto toa() const { return batch->toa[idx]; }
-    [[nodiscard]] auto tot() const { return batch->tot[idx]; }
-    [[nodiscard]] auto x() const {return batch->x[idx]; }
-    [[nodiscard]] auto y() const {return batch->y[idx]; }
-    [[nodiscard]] auto delay() const {return batch->delay[idx]; }
-    [[nodiscard]] auto trigger_diff() const {return batch->trigger_diff[idx]; }
-    [[nodiscard]] auto cluster_size() const {return batch->cluster_size[idx]; }
-    [[nodiscard]] auto cluster_tot() const {return batch->cluster_tot[idx]; }
+    [[nodiscard]] auto toa() const {assert_iterator(); return batch->toa[idx]; }
+    [[nodiscard]] auto tot() const {assert_iterator(); return batch->tot[idx]; }
+    [[nodiscard]] auto x() const {assert_iterator();return batch->x[idx]; }
+    [[nodiscard]] auto y() const {assert_iterator();return batch->y[idx]; }
+    [[nodiscard]] auto delay() const {assert_iterator();return batch->delay[idx]; }
+    [[nodiscard]] auto trigger_diff() const {assert_iterator();return batch->trigger_diff[idx]; }
+    [[nodiscard]] auto cluster_size() const {assert_iterator();return batch->cluster_size[idx]; }
+    [[nodiscard]] auto cluster_tot() const {assert_iterator();return batch->cluster_tot[idx]; }
 
-    void toa(auto tot) { batch->toa[idx] = tot; }
-    void tot(auto tot) { batch->tot[idx] = tot; }
-    void x(auto x) { batch->x[idx] = x; }
-    void y(auto y) { batch->y[idx] = y; }
-    void delay(auto delay) { batch->delay[idx] = delay; }
-    void trigger_diff(auto trigger_diff) { batch->trigger_diff[idx] = trigger_diff; }
-    void cluster_size(auto cluster_size) {
+    void toa(auto tot) { assert_iterator();batch->toa[idx] = tot; }
+    void tot(auto tot) {assert_iterator(); batch->tot[idx] = tot; }
+    void x(auto x) { assert_iterator();batch->x[idx] = x; }
+    void y(auto y) {assert_iterator();batch->y[idx] = y; }
+    void delay(auto delay) { assert_iterator();batch->delay[idx] = delay; }
+    void trigger_diff(auto trigger_diff) {assert_iterator(); batch->trigger_diff[idx] = trigger_diff; }
+    void cluster_size(auto cluster_size) {assert_iterator();
         batch->cluster_size[idx] = cluster_size;
     }
-    void cluster_tot(auto cluster_tot) {batch->cluster_tot[idx] = cluster_tot; }
+    void cluster_tot(auto cluster_tot) {assert_iterator();batch->cluster_tot[idx] = cluster_tot; }
 };
 class TriggerIterator {
     TriggerBatch *batch;

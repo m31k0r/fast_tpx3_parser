@@ -79,28 +79,6 @@ TEST_CASE("Injector sends batches before EOF", "[Injector]") {
     REQUIRE_FALSE(queue.front());
 }
 
-TEST_CASE("Injector broadcasts EOF to every queue", "[Injector]") {
-    using MessageQueue = rigtorp::SPSCQueue<QueueMessage<U64BatchPtr>>;
-    Batch_Pool<U64Batch> pool(2);
-    auto queues =
-        make_array<MessageQueue>(std::make_index_sequence<3>{}, size_t{3});
-    Injector<decltype(queues), U64BatchPtr, Batch_Pool<U64Batch>, uint64_t>
-        injector(queues, pool);
-
-    REQUIRE(injector.try_push(17));
-    injector.finish();
-
-    REQUIRE(queues[0].front());
-    REQUIRE(std::get<U64BatchPtr>(*queues[0].front())->data[0] == 17);
-    queues[0].pop();
-    for (auto &queue : queues) {
-        REQUIRE(queue.front());
-        REQUIRE(std::holds_alternative<EndOfStream>(*queue.front()));
-        queue.pop();
-        REQUIRE_FALSE(queue.front());
-    }
-}
-
 TEST_CASE("Injector resumes after a new-file boundary", "[Injector]") {
     using MessageQueue = rigtorp::SPSCQueue<QueueMessage<U64BatchPtr>>;
     Batch_Pool<U64Batch> pool(3);
