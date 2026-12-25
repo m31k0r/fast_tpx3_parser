@@ -31,6 +31,32 @@ struct alignas(std::hardware_destructive_interference_size) U64Batch {
         size++;
     }
 };
+
+    struct alignas(std::hardware_destructive_interference_size) U64ToaBatch {
+        struct U64Toa {
+            uint64_t data{};
+            uint64_t toa{};
+        };
+        std::array<U64Toa, BATCH_SIZE> data{};
+        size_t size{0};
+        size_t sequence_number{0};
+
+        auto cbegin() const { return data.cbegin(); }
+        auto cend() const { return data.cbegin() + size; }
+        auto begin() const { return data.begin(); }
+        auto end() const { return data.begin() + size; }
+        auto begin() { return data.begin(); }
+        auto end() { return data.begin() + size; }
+
+        void push_back(uint64_t t_data, uint64_t t_toa) {
+            DEBUG_ASSERT(size <= BATCH_SIZE);
+            data[size].data = t_data;
+            data[size].toa = t_toa;
+            size++;
+        }
+    };
+
+
     class TriggerIterator;
 
     struct Trigger {
@@ -136,6 +162,7 @@ struct alignas(std::hardware_destructive_interference_size) HitBatch {
 };
 
 using U64BatchPtr = typename Batch_Pool<U64Batch>::BatchPtr;
+    using U64ToaBatchPtr = typename Batch_Pool<U64ToaBatch>::BatchPtr;
 using TriggerBatchPtr = typename Batch_Pool<TriggerBatch>::BatchPtr;
 using HitBatchPtr = typename Batch_Pool<HitBatch>::BatchPtr;
 

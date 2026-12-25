@@ -15,7 +15,6 @@ struct PreParsed {
 };
 template <typename Camera>
 class ParseHit {
-    Batch_Pool<HitBatch> &batch_pool;
     ClockCorrection<TWENTY_SIXISH_SECONDS> clock_correction_;
     uint8_t chip_nr;
     Camera &camera;
@@ -60,8 +59,8 @@ class ParseHit {
     //     return out_batch;
     // }
 
-    HitBatchPtr parse_no_toa(PreParsed *begin, PreParsed *end) {
-        HitBatchPtr out_batch = batch_pool.acquire_batch_blocking();
+    HitBatchPtr parse_no_toa(PreParsed *begin, PreParsed *end, Batch_Pool<HitBatch> &t_batch_pool) {
+        HitBatchPtr out_batch = t_batch_pool.acquire_batch_blocking();
         for (; begin < end; begin = std::next(begin)) {
             uint64_t t_data = begin->data;
             auto pix_addr = get_bits(t_data, 44, 59);
@@ -89,9 +88,9 @@ class ParseHit {
         }
         return out_batch;
     }
-    ParseHit(Batch_Pool<HitBatch> &t_batch_pool, Camera &camera,
+    ParseHit( Camera &camera,
              uint8_t chip = 0)
-        : batch_pool(t_batch_pool), chip_nr(chip), camera(camera) {}
+        : chip_nr(chip), camera(camera) {}
 };
 
 }  // namespace fasttpx3
