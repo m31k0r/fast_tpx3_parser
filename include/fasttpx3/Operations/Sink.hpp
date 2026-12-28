@@ -23,10 +23,15 @@ class Sink {
     IdleTimer idle;
     std::jthread m_thread;
     std::atomic_size_t received_flushes = 0;
+    std::uint64_t earliest_time = 0;
 
     void consume(const BatchPtr& batch) {
         ++counter_batch;
         counter += batch->size;
+        for(auto b: *batch) {
+            ASSERT(b.toa >= earliest_time, "Toa Not sorted");
+            earliest_time = b.toa;
+        }
     }
 
    public:

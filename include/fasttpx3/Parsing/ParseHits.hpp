@@ -20,7 +20,7 @@ class ParseHit {
     Camera &camera;
 
    public:
-    PreParsed parse(uint64_t t_data) {
+    U64Toa parse(uint64_t t_data) {
         auto pix_addr = get_bits(t_data, 44, 59);
         auto toa = get_bits(t_data, 30, 43);
         auto f_toa = get_bits(t_data, 16, 19);
@@ -59,7 +59,7 @@ class ParseHit {
     //     return out_batch;
     // }
 
-    HitBatchPtr parse_no_toa(PreParsed *begin, PreParsed *end, Batch_Pool<HitBatch> &t_batch_pool) {
+    HitBatchPtr parse_no_toa(U64Toa *begin, U64Toa *end, Batch_Pool<HitBatch> &t_batch_pool) {
         HitBatchPtr out_batch = t_batch_pool.acquire_batch_blocking();
         for (; begin < end; begin = std::next(begin)) {
             uint64_t t_data = begin->data;
