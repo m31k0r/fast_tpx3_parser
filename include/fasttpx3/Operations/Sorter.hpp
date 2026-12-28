@@ -47,6 +47,7 @@ class Sort {
 
     void sort_emit(U64ToaBatchPtr batch, std::stop_token stop) {
         size_t n = batch->size;
+        ASSERT(n == BATCH_SIZE);
         std::sort(batch->begin(), batch->end(), Compare);
         std::merge(batch->begin(), batch->end(), buffer_.middle(),
                    buffer_.end(), buffer_.begin(), Compare);
@@ -67,16 +68,6 @@ class Sort {
         batch->size = n;
         buffer_filled = true;
     };
-
-    void flush_with_no_buffer(U64ToaBatchPtr batch, std::stop_token stop) {
-        in_out += batch->size;
-        const auto n = batch->size;
-        std::sort(batch->begin(), batch->end(), Compare);
-        ASSERT(batch->size == n);
-        in_out -= batch->size;
-        ASSERT(in_out == 0);
-        push_blocking(m_sorted_hit_queue, std::move(batch), stop, *stats);
-    }
 
     void flush_with_buffer(std::stop_token stop) {
         auto batch = pool.acquire_batch_blocking();
@@ -139,30 +130,13 @@ class Sort {
                 if (batch_size == 0) continue;
                 stats->batches.fetch_add(1, std::memory_order_relaxed);
 
-                if (not buffer_filled and batch_size == BATCH_SIZE) {
+                if (not buffer_filled) {
                     fill_buffer(std::move(batch));
-                    continue;
-                }
-                if (not buffer_filled and batch_size != BATCH_SIZE) {
-                    flush_with_no_buffer(std::move(batch), stop);
                     continue;
                 }
 
                 in_out += batch->size;
-                if (batch->size == BATCH_SIZE)
-                    sort_emit(std::move(batch), stop);
-                else {
-                    sort_emit(std::move(batch), stop);
-                    buffer_filled = false;
-                    auto out_batch = pool.acquire_batch_blocking();
-                    out_batch->size = batch_size;
-                    std::copy_n(buffer_.middle(), batch_size, out_batch->begin());
-                    DEBUG_ASSERT(hit_batch->size == batch_size);
-                    in_out -= out_batch->size;
-                    DEBUG_ASSERT(in_out >= 0);
-                    push_blocking(m_sorted_hit_queue, std::move(out_batch),
-                                  stop, *stats);
-                }
+                sort_emit(std::move(batch), stop);
             }
         });
     }

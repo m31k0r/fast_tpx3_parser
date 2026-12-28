@@ -13,7 +13,7 @@ class Buffer : public std::array<value_type, BATCH_SIZE * 2> {
         typename std::array<value_type, BATCH_SIZE * 2>::reverse_iterator;
     using const_reverse_iterator =
         typename std::array<value_type, BATCH_SIZE * 2>::const_reverse_iterator;
-
+    
 public:
     // Iterators
     iterator middle() noexcept { return this->begin() + BATCH_SIZE; }
