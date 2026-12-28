@@ -3,22 +3,14 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <fasttpx3/Operations/Sorter.hpp>
-#include <fasttpx3/Utility/SPSCQueue.h>
-#include "Camera.hpp"
 
 using namespace fasttpx3;
 
 namespace {
-using InputQueue = rigtorp::SPSCQueue<QueueMessage<U64BatchPtr>>;
-using OutputQueue = rigtorp::SPSCQueue<QueueMessage<HitBatchPtr>>;
-
-[[maybe_unused]] uint64_t make_hit_data(uint16_t toa) {
-    return (uint64_t{HIT_NIBBLE} << 60) | (uint64_t{toa} << 30);
-}
-
 template <typename Queue>
 auto wait_for_message(Queue& queue) {
     const auto deadline =
@@ -31,72 +23,133 @@ auto wait_for_message(Queue& queue) {
     return message;
 }
 
-[[maybe_unused]] std::vector<uint64_t> collect_toas(OutputQueue& output,
-                                                    size_t count) {
-    std::vector<uint64_t> toas;
-    for (size_t i = 0; i < count; ++i) {
-        auto* message = wait_for_message(output);
-        REQUIRE(message);
-        auto& batch = std::get<HitBatchPtr>(*message);
-        toas.insert(toas.end(), batch->toa.begin(),
-                    batch->toa.begin() + batch->size);
-        output.pop();
+void push_batch(InQueue& input, Batch_Pool<U64ToaBatch>& pool,
+                const std::vector<uint64_t>& values, uint64_t& next_id) {
+    auto batch = pool.acquire_batch_blocking();
+    for (auto value : values) batch->push_back(next_id++, value);
+    input.push(std::move(batch));
+}
+
+std::vector<uint64_t> take_batch(OutQueue& output,
+                                 std::vector<std::pair<uint64_t, uint64_t>>& hits) {
+    auto* message = wait_for_message(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<U64ToaBatchPtr>(*message));
+    auto& batch = std::get<U64ToaBatchPtr>(*message);
+    std::vector<uint64_t> values;
+    for (const auto& hit : *batch) {
+        values.push_back(hit.toa);
+        hits.emplace_back(hit.data, hit.toa);
     }
-    return toas;
+    output.pop();
+    return values;
+}
+
+template <typename Boundary>
+void take_boundary(OutQueue& output) {
+    auto* message = wait_for_message(output);
+    REQUIRE(message);
+    REQUIRE(std::holds_alternative<Boundary>(*message));
+    output.pop();
+}
+
+std::vector<uint64_t> descending(size_t count, uint64_t offset = 0) {
+    std::vector<uint64_t> values;
+    for (size_t i = count; i > 0; --i) values.push_back(offset + i);
+    return values;
 }
 }  // namespace
-TEST_CASE("Sorter sorts a partial input batch and forwards EOF", "[Sorter]")
-{
-    Batch_Pool<U64Batch> input_pool(1);
-    Batch_Pool<HitBatch> output_pool(1);
-    InputQueue input(2);
-    OutputQueue output(2);
-    Camera camera;
-    Sort<InputQueue, OutputQueue, Camera> sorter(input, output, output_pool, camera);
 
-    auto batch = input_pool.acquire_batch_blocking();
-    batch->push_back(make_hit_data(3));
-    batch->push_back(make_hit_data(1));
-    batch->push_back(make_hit_data(2));
-    input.push(std::move(batch));
+TEST_CASE("Sorter merges batches of varying sizes", "[Sorter]") {
+    std::vector<std::vector<uint64_t>> batches;
+    SECTION("single partial batch") { batches = {{3, 1, 2}}; }
+    SECTION("full then partial") { batches = {descending(BATCH_SIZE), {3, 1}}; }
+    SECTION("partial then full") { batches = {{3, 1}, descending(BATCH_SIZE)}; }
+    SECTION("partial, full, then partial") {
+        batches = {{4, 2, 4}, descending(BATCH_SIZE), {3, 3}};
+    }
+    SECTION("repeated partial batches") {
+        batches = {{9, 2, 5}, {6}, {8, 1, 4, 7, 3}, {}};
+    }
+    SECTION("full batches") {
+        batches = {descending(BATCH_SIZE), descending(BATCH_SIZE, 2)};
+    }
+
+    Batch_Pool<U64ToaBatch> input_pool(batches.size());
+    InQueue input(batches.size() + 1);
+    OutQueue output(batches.size() + 1);
+    Sort sorter(input, output);
+    uint64_t next_id = 0;
+    for (const auto& batch : batches) push_batch(input, input_pool, batch, next_id);
     input.push(EndOfStream{});
     sorter.start_worker();
 
-    const auto toas = collect_toas(output, 1);
-    REQUIRE(toas.size() == 3);
-    REQUIRE(std::ranges::is_sorted(toas));
-    auto* message = wait_for_message(output);
-    REQUIRE(message);
-    REQUIRE(std::holds_alternative<EndOfStream>(*message));
-    output.pop();
+    std::vector<uint64_t> retained;
+    std::vector<std::pair<uint64_t, uint64_t>> hits;
+    for (auto batch : batches) {
+        if (batch.empty()) continue;
+        std::sort(batch.begin(), batch.end());
+        if (retained.empty()) {
+            retained = std::move(batch);
+            continue;
+        }
+        std::vector<uint64_t> merged;
+        std::merge(batch.begin(), batch.end(), retained.begin(), retained.end(),
+                   std::back_inserter(merged));
+        auto actual = take_batch(output, hits);
+        REQUIRE(actual == std::vector<uint64_t>(merged.begin(),
+                                                merged.begin() + batch.size()));
+        retained.assign(merged.begin() + batch.size(), merged.end());
+    }
+    REQUIRE(take_batch(output, hits) == retained);
+    take_boundary<EndOfStream>(output);
+    std::sort(hits.begin(), hits.end());
+    std::vector<std::pair<uint64_t, uint64_t>> expected;
+    for (const auto& batch : batches)
+        for (auto value : batch) expected.emplace_back(expected.size(), value);
+    REQUIRE(hits == expected);
 }
 
-TEST_CASE("Sorter merges a full batch with trailing partial hits",
-"[Sorter]") {
-    Batch_Pool<U64Batch> input_pool(2);
-    Batch_Pool<HitBatch> output_pool(2);
-    InputQueue input(3);
-    OutputQueue output(3);
-    Camera camera;
-    Sort<InputQueue, OutputQueue, Camera> sorter(input, output, output_pool, camera);
-
-    auto full = input_pool.acquire_batch_blocking();
-    for (size_t i = BATCH_SIZE; i > 0; --i) {
-        full->push_back(make_hit_data(static_cast<uint16_t>(i)));
-    }
-    input.push(std::move(full));
-    auto trailing = input_pool.acquire_batch_blocking();
-    trailing->push_back(make_hit_data(0));
-    trailing->push_back(make_hit_data(1));
-    input.push(std::move(trailing));
+TEST_CASE("Sorter flushes partial buffers at stream boundaries", "[Sorter]") {
+    Batch_Pool<U64ToaBatch> input_pool(3);
+    InQueue input(7);
+    OutQueue output(7);
+    Sort sorter(input, output);
+    uint64_t next_id = 0;
+    push_batch(input, input_pool, {2, 1}, next_id);
+    input.push(Flush{});
+    push_batch(input, input_pool, {5, 3, 4}, next_id);
+    input.push(NewFile{"next"});
+    push_batch(input, input_pool, {7}, next_id);
     input.push(EndOfStream{});
     sorter.start_worker();
 
-    auto toas = collect_toas(output, 2);
-    REQUIRE(toas.size() == BATCH_SIZE + 2);
-    REQUIRE(std::ranges::is_sorted(toas));
+    std::vector<std::pair<uint64_t, uint64_t>> hits;
+    REQUIRE(take_batch(output, hits) == std::vector<uint64_t>{1, 2});
+    take_boundary<Flush>(output);
+    REQUIRE(take_batch(output, hits) == std::vector<uint64_t>{3, 4, 5});
     auto* message = wait_for_message(output);
     REQUIRE(message);
-    REQUIRE(std::holds_alternative<EndOfStream>(*message));
+    REQUIRE(std::holds_alternative<NewFile>(*message));
+    REQUIRE(std::get<NewFile>(*message).filename == "next");
     output.pop();
+    REQUIRE(take_batch(output, hits) == std::vector<uint64_t>{7});
+    take_boundary<EndOfStream>(output);
+}
+
+TEST_CASE("Sorter forwards boundaries with an empty buffer", "[Sorter]") {
+    Batch_Pool<U64ToaBatch> input_pool(1);
+    InQueue input(4);
+    OutQueue output(4);
+    Sort sorter(input, output);
+    uint64_t next_id = 0;
+    push_batch(input, input_pool, {}, next_id);
+    input.push(Flush{});
+    input.push(NewFile{"next"});
+    input.push(EndOfStream{});
+    sorter.start_worker();
+
+    take_boundary<Flush>(output);
+    take_boundary<NewFile>(output);
+    take_boundary<EndOfStream>(output);
 }
