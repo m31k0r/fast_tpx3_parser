@@ -31,7 +31,6 @@ class Sort {
     Batch_Pool<U64ToaBatch> pool;
 
     Buffer<U64Toa, BATCH_SIZE> buffer_;
-    bool buffer_filled = false;
     std::unique_ptr<ThreadStats> stats;
     std::jthread m_thread;
 
@@ -46,13 +45,24 @@ class Sort {
                                               std::to_string(chip))) {}
 
     void sort_emit(U64ToaBatchPtr batch, std::stop_token stop) {
-        size_t n = batch->size;
-        ASSERT(n == BATCH_SIZE);
+        const size_t n = batch->size;
         std::sort(batch->begin(), batch->end(), Compare);
-        std::merge(batch->begin(), batch->end(), buffer_.middle(),
-                   buffer_.end(), buffer_.begin(), Compare);
         auto out_batch = pool.acquire_batch_blocking();
-        std::copy_n(buffer_.begin(), n, out_batch->begin());
+        auto input = batch->begin();
+        auto buffered = buffer_.middle();
+        const auto buffered_end = buffer_.end();
+        auto output = out_batch->begin();
+        for (size_t i = 0; i < n; ++i) {
+            if (buffered == buffered_end ||
+                (input != batch->end() && !Compare(*buffered, *input))) {
+                *output++ = *input++;
+            } else {
+                *output++ = *buffered++;
+            }
+        }
+        std::merge(input, batch->end(), buffered, buffered_end,
+                   buffer_.begin(), Compare);
+        std::copy_n(buffer_.begin(), buffer_.count, buffer_.middle());
         out_batch->size = n;
         in_out -= out_batch->size;
         ASSERT(in_out >= 0);
@@ -61,39 +71,37 @@ class Sort {
 
     void fill_buffer(U64ToaBatchPtr batch) {
         in_out += batch->size;
-        DEBUG_ASSERT(batch->size == BATCH_SIZE);
-        size_t n = batch->size;
+        const size_t n = batch->size;
         std::sort(batch->begin(), batch->end(), Compare);
         std::copy_n(batch->begin(), n, buffer_.middle());
-        batch->size = n;
-        buffer_filled = true;
+        buffer_.count = n;
     };
 
     void flush_with_buffer(std::stop_token stop) {
         auto batch = pool.acquire_batch_blocking();
-        std::copy_n(buffer_.middle(), BATCH_SIZE, batch->begin());
-        batch->size = BATCH_SIZE;
+        std::copy(buffer_.middle(), buffer_.end(), batch->begin());
+        batch->size = buffer_.count;
         in_out -= batch->size;
         push_blocking(m_sorted_hit_queue, std::move(batch), stop, *stats);
-        buffer_filled = false;
+        buffer_.count = 0;
     }
 
     void eos(std::stop_token stop) {
-        if (buffer_filled) {
+        if (not buffer_.empty()) {
             flush_with_buffer(stop);
         }
         push_blocking(m_sorted_hit_queue, EndOfStream{}, stop, *stats);
     }
 
     void new_file(NewFile message, std::stop_token stop) {
-        if (buffer_filled) {
+        if (not buffer_.empty()) {
             flush_with_buffer(stop);
         }
         push_blocking(m_sorted_hit_queue, message, stop, *stats);
     }
 
     void flush(std::stop_token stop) {
-        if (buffer_filled) {
+        if (not buffer_.empty()) {
             flush_with_buffer(stop);
         }
         push_blocking(m_sorted_hit_queue, Flush{}, stop, *stats);
@@ -130,7 +138,7 @@ class Sort {
                 if (batch_size == 0) continue;
                 stats->batches.fetch_add(1, std::memory_order_relaxed);
 
-                if (not buffer_filled) {
+                if (buffer_.empty()) {
                     fill_buffer(std::move(batch));
                     continue;
                 }

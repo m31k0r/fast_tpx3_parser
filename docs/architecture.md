@@ -84,10 +84,10 @@ trigger state for subsequent data; a new file resets it.
 
 ### Sorting and merging
 
-- `SortingBuffer` is a fixed-capacity ordered window. `Sort` consumes input
-  batches, inserts their words into that window, and emits words that leave the
-  window in output batches. `Compare_Hits` and `Compare_Triggers` extract the
-  encoded time fields used for ordering.
+- `Sort` retains the first nonempty batch as an ordered window. Each subsequent
+  batch, including a partial batch, emits that batch's number of earliest
+  entries from the merge and retains the rest. A flush, new file, or end of
+  stream emits the remaining entries before forwarding the boundary.
 - Each emitted batch has a sequence number. `Merger` selects batches by
   sequence number across input queues and sorts a small boundary region between
   neighboring batches.

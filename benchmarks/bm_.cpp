@@ -8,47 +8,51 @@
 #include "fasttpx3/Parsing/ParseHeader.hpp"
 #include "fasttpx3/Parsing/ParseHits.hpp"
 #include "fasttpx3/Parsing/ParseTrigger.hpp"
+#include "fasttpx3/Utility/helper.hpp"
 #include "fasttpx3/Utility/SPSCQueue.h"
 
+using namespace fasttpx3;
 class Parser {
-    fasttpx3::Batch_Pool<fasttpx3::U64ToaBatch> pool;
+    Batch_Pool<U64ToaBatch> pool;
     Camera camera;
-    fasttpx3::ParseHit<Camera> p_hit;
+    ParseHit<Camera> p_hit;
 
    public:
-    void parseHeader(const auto t_header, auto& queue) {
-        if (t_header.chip_nr != 1) return;
+    void parseHeader(const auto t_header, auto& queues) {
         auto batch = pool.acquire_batch_blocking();
+        auto &queue = queues[t_header.chip_nr];
         for (const auto* data_ptr = t_header.start; data_ptr < t_header.end;
              data_ptr = std::next(data_ptr)) {
             const uint64_t data_entry = *data_ptr;
-            auto nibble = fasttpx3::to_nibble(data_entry);
+            auto nibble = to_nibble(data_entry);
 
             switch (nibble) {
-                case fasttpx3::HIT_NIBBLE: {
-                    ASSERT(batch->size <= fasttpx3::BATCH_SIZE);
+                case HIT_NIBBLE: {
+                    ASSERT(batch->size <= BATCH_SIZE);
                     auto [_, toa] = p_hit.parse(data_entry);
                     batch->push_back(data_entry, toa);
                     break;
                 }
-                case fasttpx3::TRIGGER_NIBBLE: {
-                    ASSERT(batch->size <= fasttpx3::BATCH_SIZE);
+                case TRIGGER_NIBBLE: {
+                    ASSERT(batch->size <= BATCH_SIZE);
                     auto [type, toa] =
-                        fasttpx3::tpx3_helper::parse_trigger(data_entry);
+                        tpx3_helper::parse_trigger(data_entry);
                     batch->push_back(data_entry, toa);
                     break;
                 }
-                case fasttpx3::FRAME_NIBBLE: {
+                case FRAME_NIBBLE: {
                     queue.push(std::move(batch));
-                    queue.push(fasttpx3::Flush{});
+                    queue.push(Flush{});
                     batch = pool.acquire_batch_blocking();
                     break;
                 }
+                default:
+                    break;
             }
         }
         queue.push(std::move(batch));
     }
-    Parser() : pool(fasttpx3::BATCH_POOL_SIZE), p_hit(camera, 1) {}
+    Parser() : pool(BATCH_POOL_SIZE), p_hit(camera, 1) {}
 };
 
 static void BM_new_way(benchmark::State& state) {
@@ -57,15 +61,20 @@ static void BM_new_way(benchmark::State& state) {
     Camera camera;
 
     const size_t hits = mmap.end() - mmap.begin();
-    rigtorp::SPSCQueue<fasttpx3::QueueMessage<fasttpx3::U64ToaBatchPtr>> queue(
-        fasttpx3::QUEUE_SIZE);
-    rigtorp::SPSCQueue<fasttpx3::QueueMessage<fasttpx3::U64ToaBatchPtr>> queue2(
-        fasttpx3::QUEUE_SIZE);
-    fasttpx3::Sort sorter(queue, queue2);
-    sorter.start_worker();
+    using U64ToaQueue = rigtorp::SPSCQueue<QueueMessage<U64ToaBatchPtr>>;
+    auto queues =
+        make_array<U64ToaQueue>(std::make_index_sequence<4>{}, QUEUE_SIZE);
+    auto queues2 =
+        make_array<U64ToaQueue>(std::make_index_sequence<4>{}, QUEUE_SIZE);
+    auto sorter = make_array_l<Sort>(std::make_index_sequence<4>{},[&queues, &queues2](auto i){return Sort(queues[i],queues2[i]);});
+    for (auto &sort : sorter) {
+        sort.start_worker();
+    }
+    std::array<Sink<U64ToaQueue, U64ToaBatchPtr>, 4> sinks;
+    for (int i = 0; i < 4; i++) {
+        sinks[i].start(queues2[i]);
+    }
 
-    fasttpx3::Sink<decltype(queue), fasttpx3::U64ToaBatchPtr> sink;
-    sink.start(queue2);
     for (auto _ : state) {
         const auto* running = mmap.begin();
         while (mmap.end() - running > 1) {
@@ -76,7 +85,7 @@ static void BM_new_way(benchmark::State& state) {
             const auto header = *parsed_header;
             if (header.end > mmap.end()) break;
 
-            parser.parseHeader(header, queue);
+            parser.parseHeader(header, queues);
             running = header.end;
         }
     }

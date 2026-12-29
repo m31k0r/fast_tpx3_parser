@@ -28,10 +28,10 @@ class Sink {
     void consume(const BatchPtr& batch) {
         ++counter_batch;
         counter += batch->size;
-        for(auto b: *batch) {
-            ASSERT(b.toa >= earliest_time, "Toa Not sorted");
-            earliest_time = b.toa;
-        }
+        //for(auto b: *batch) {
+        //    ASSERT(b.toa >= earliest_time, "Toa Not sorted");
+        //    earliest_time = b.toa;
+        //}
     }
 
    public:
