@@ -41,12 +41,12 @@ struct alignas(std::hardware_destructive_interference_size) U64Batch {
         size_t size{0};
         size_t sequence_number{0};
 
-        auto cbegin() const { return data.cbegin(); }
-        auto cend() const { return data.cbegin() + size; }
-        auto begin() const { return data.begin(); }
-        auto end() const { return data.begin() + size; }
-        auto begin() { return data.begin(); }
-        auto end() { return data.begin() + size; }
+        [[nodiscard]] auto cbegin() const { return data.cbegin(); }
+        [[nodiscard]] auto cend() const { return data.cbegin() + size; }
+        [[nodiscard]] auto begin() const { return data.begin(); }
+        [[nodiscard]] auto end() const { return data.begin() + size; }
+        [[nodiscard]] auto begin() { return data.begin(); }
+        [[nodiscard]] auto end() { return data.begin() + size; }
 
         void push_back(uint64_t t_data, uint64_t t_toa) {
             DEBUG_ASSERT(size <= BATCH_SIZE);
